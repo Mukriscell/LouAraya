@@ -1,0 +1,13 @@
+server:
+  address: ${LOUARAYA_BIND:127.0.0.1}
+  port: ${LOUARAYA_PRONOSTICO_PORT:8084}
+spring:
+  application:
+    name: louaraya-pronostico
+louaraya:
+  weather-url: ${LOUARAYA_WEATHER_URL:https://api.open-meteo.com}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

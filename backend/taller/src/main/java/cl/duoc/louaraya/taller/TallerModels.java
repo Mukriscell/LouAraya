@@ -1,5 +1,7 @@
 package cl.duoc.louaraya.taller;
 
+import cl.duoc.louaraya.common.FairEvent;
+
 import cl.duoc.louaraya.common.Profile;
 
 import java.util.List;
@@ -57,7 +59,7 @@ final class TallerModels {
 
     record Snapshot(
             Profile profile, List<Product> products, List<CommercialRequest> requests, Set<Long> favoriteIds,
-            List<Collection> collections, List<Campaign> campaigns, List<?> events, List<Notice> notices,
+            List<Collection> collections, List<Campaign> campaigns, List<FairEvent> events, List<Notice> notices,
             Set<Long> favoriteCollectionIds, List<?> journeys, List<?> explorationEvents,
             List<StockMovement> stockMovements, Set<Long> hiddenRequestIds
     ) {}

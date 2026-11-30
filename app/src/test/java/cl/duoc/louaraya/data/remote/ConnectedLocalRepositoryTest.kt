@@ -1,6 +1,7 @@
 package cl.duoc.louaraya.data.remote
 
 import android.app.Application
+import android.util.Base64
 import androidx.room.Room
 import cl.duoc.louaraya.data.local.LouArayaDatabase
 import cl.duoc.louaraya.data.repository.RoomLocalRepository
@@ -8,6 +9,7 @@ import cl.duoc.louaraya.domain.model.Campaign
 import cl.duoc.louaraya.domain.model.CampaignCategory
 import cl.duoc.louaraya.domain.model.Collection
 import cl.duoc.louaraya.domain.model.CommercialRequest
+import cl.duoc.louaraya.domain.model.FairEvent
 import cl.duoc.louaraya.domain.model.LocalNotice
 import cl.duoc.louaraya.domain.model.LocalSnapshot
 import cl.duoc.louaraya.domain.model.Product
@@ -223,42 +225,55 @@ class ConnectedLocalRepositoryTest {
         coVerify(exactly = 1) { workshop.deactivateProduct(adminAuth, product.id) }
     }
 
-    @Test fun avatarStaysOnDeviceWithServerProfilePreferences() = runBlocking {
-        val newer = client.copy(preferredCategory = CampaignCategory.WEDDINGS.name)
+    @Test fun avatarPersistsWithServerProfilePreferences() = runBlocking {
+        val bytes = byteArrayOf(1, 2, 3)
+        val remotePhoto = "avatar:" + "a".repeat(64)
+        val withPhoto = client.copy(avatarImageReference = remotePhoto)
+        val newer = withPhoto.copy(preferredCategory = CampaignCategory.WEDDINGS.name)
         val muted = newer.copy(notificationsEnabled = false)
+        coEvery { identity.updateProfile(clientAuth, ProfileChanges(client.name, client.alias, 0, "", true, null,
+            replaceAvatarPhoto = true, avatarPhoto = Base64.encodeToString(bytes, Base64.NO_WRAP))) } returns withPhoto
+        coEvery { identity.profilePhoto(clientAuth) } answers { ResponseBody.create(MediaType.parse("image/jpeg"), bytes) }
         coEvery { identity.updateProfile(clientAuth, ProfileChanges(client.name, client.alias, 0, "", true, CampaignCategory.WEDDINGS.name)) } returns newer
         coEvery { identity.updateProfile(clientAuth, ProfileChanges(client.name, client.alias, 0, "", false, CampaignCategory.WEDDINGS.name)) } returns muted
         val preferenceChanges = mutableListOf<UserProfile>()
-        val connected = LocalUseCases(ConnectedLocalRepository(local, identity, workshop, storage, gson,
-            campaignPreferencesChanged = { preferenceChanges += it }))
+        val photo = "avatar-images/12345678-0000-0000-0000-123456789abc.jpg"
+        val repository = ConnectedLocalRepository(local, identity, workshop, storage, gson,
+            campaignPreferencesChanged = { preferenceChanges += it }, readAvatarUpload = { if (it == photo) bytes else null })
+        val connected = LocalUseCases(repository)
         connected.initialize()
         connected.signIn(client.alias, PASSWORD)
         connected.snapshot()
-        val photo = "avatar-images/12345678-0000-0000-0000-123456789abc.jpg"
         connected.setAvatarPhoto(client.id, photo)
         assertTrue(preferenceChanges.isEmpty())
+        assertTrue(repository.downloadAvatarPhoto(remotePhoto)!!.contentEquals(bytes))
         connected.editProfile(client.name, 0, "", true, CampaignCategory.WEDDINGS.name)
-        assertEquals(photo, connected.profile()!!.avatarImageReference)
+        assertEquals(remotePhoto, connected.profile()!!.avatarImageReference)
         assertEquals(CampaignCategory.WEDDINGS.name, connected.profile()!!.preferredCategory)
         connected.editProfile(client.name, 0, "", false, CampaignCategory.WEDDINGS.name)
         assertEquals(listOf(newer, muted), preferenceChanges)
-        coVerify(exactly = 2) { identity.updateProfile(any(), any()) }
+        coVerify(exactly = 3) { identity.updateProfile(any(), any()) }
         connected.signOut()
         connected.signIn(admin.alias, PASSWORD)
         assertNull(connected.snapshot().profile!!.avatarImageReference)
+        assertNull(repository.downloadAvatarPhoto(remotePhoto))
     }
 
-    @Test fun catalogEditorsUseServerIdsWhileDeviceKeepsItsOwnImageReference() = runBlocking {
-        val createdProduct = product.copy(id = 16, name = "Local image sample", stock = 0)
+    @Test fun catalogEditorsUseServerIdsAndPhotoReferences() = runBlocking {
+        val createdProduct = product.copy(id = 16, name = "Product photo sample", stock = 0)
+        val photoRef = "product:16:" + "a".repeat(64)
+        val bytes = byteArrayOf(1, 2, 3)
         coEvery { workshop.createProduct(adminAuth, any()) } returns createdProduct
-        coEvery { workshop.editProduct(adminAuth, 16, any()) } returns createdProduct.copy(price = 5000)
+        coEvery { workshop.editProduct(adminAuth, 16, any()) } returns createdProduct.copy(price = 5000, imageReference = photoRef)
+        coEvery { workshop.updatePhoto(adminAuth, 16, any()) } returns createdProduct.copy(imageReference = photoRef)
+        coEvery { workshop.productPhoto(adminAuth, 16) } answers { ResponseBody.create(MediaType.parse("image/jpeg"), bytes) }
         val collection = Collection(19, "Colección", productIds = listOf(16))
         coEvery { workshop.createCollection(adminAuth, collection.copy(id = 0)) } returns collection
         coEvery { workshop.editCollection(adminAuth, 19, collection.copy(name = "Nueva colección")) } returns collection.copy(name = "Nueva colección")
         val campaign = Campaign(21, "Campaña", 19, "2099-01-01", "2099-01-30")
         coEvery { workshop.createCampaign(adminAuth, campaign.copy(id = 0)) } returns campaign
         coEvery { workshop.editCampaign(adminAuth, 21, campaign.copy(published = true)) } returns campaign.copy(published = true)
-        val repository = ConnectedLocalRepository(local, identity, workshop, storage, gson)
+        val repository = ConnectedLocalRepository(local, identity, workshop, storage, gson, readProductUpload = { bytes })
         val connected = LocalUseCases(repository)
         connected.initialize()
         connected.signIn(admin.alias, PASSWORD)
@@ -268,10 +283,11 @@ class ConnectedLocalRepositoryTest {
         assertEquals(16L, connected.saveProduct(createdProduct.copy(id = 0)))
         val image = "product-images/12345678-0000-0000-0000-123456789abc.jpg"
         assertTrue(repository.productImages().updateImageReference(16, image))
-        assertFalse(repository.productImages().updateImageReference(100, image))
+        assertEquals(photoRef, repository.productImages().getProductById(16)!!.imageReference)
+        assertTrue(repository.downloadProductPhoto(photoRef)!!.contentEquals(bytes))
         assertEquals(16L, connected.saveProduct(createdProduct.copy(price = 5000)))
         assertEquals(5000L, repository.productImages().getProductById(16)!!.price)
-        assertEquals(image, repository.productImages().getProductById(16)!!.imageReference)
+        assertEquals(photoRef, repository.productImages().getProductById(16)!!.imageReference)
         assertEquals(2, repository.productImages().getProducts().size)
         assertEquals(19L, connected.saveCollection(collection.copy(id = 0)))
         assertEquals(19L, connected.saveCollection(collection.copy(name = "Nueva colección")))
@@ -282,6 +298,26 @@ class ConnectedLocalRepositoryTest {
         assertTrue(snapshot.campaigns.single().published)
         assertTrue(local.collections().isEmpty())
         assertTrue(local.campaigns().isEmpty())
+    }
+
+    @Test fun bothBackendsMustBeHealthy() = runBlocking {
+        val repository = ConnectedLocalRepository(local, identity, workshop, storage, gson)
+        coEvery { identity.health() } returns BackendHealth("UP")
+        coEvery { workshop.health() } throws IOException()
+        assertFalse(repository.backendAvailable())
+        coEvery { workshop.health() } returns BackendHealth("UP")
+        assertTrue(repository.backendAvailable())
+        coEvery { identity.health() } returns BackendHealth("DOWN")
+        assertFalse(repository.backendAvailable())
+    }
+
+    @Test fun connectedAgendaUsesTheServerSnapshot() = runBlocking {
+        val event = FairEvent(8, "Agenda del servicio", "2026-12-12", "Santiago", -33.4, -70.6)
+        coEvery { workshop.snapshot(clientAuth) } returns snapshot(client).copy(events = listOf(event))
+        val connected = cases()
+        connected.initialize()
+        connected.signIn(client.alias, PASSWORD)
+        assertEquals(listOf(event), connected.snapshot().events)
     }
 
     @Test fun accountOwnsFavoritesAndNoticeOperationsAndCancellationUsesServer() = runBlocking {

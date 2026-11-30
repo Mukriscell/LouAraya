@@ -3,6 +3,7 @@ package cl.duoc.louaraya.identity;
 import cl.duoc.louaraya.common.ApiFailure;
 import cl.duoc.louaraya.common.Bearer;
 import cl.duoc.louaraya.common.Profile;
+import cl.duoc.louaraya.common.JpegPhoto;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
@@ -27,12 +28,12 @@ import java.util.Set;
 @Service
 class IdentityService implements ApplicationRunner {
     record Login(String alias, String password) {}
-    record Registration(String name, String alias, String password, Integer avatar, String contact) {}
+    record Registration(String name, String alias, String password, Integer avatar, String contact, String avatarPhoto) {}
     record Session(String token, Profile profile) {}
     private record Credentials(long id, String hash) {}
 
     private static final String PROFILE_COLUMNS = """
-        p.id, p.name, p.alias, p.role, p.avatar, p.contact, p.notifications_enabled, p.preferred_category
+        p.id, p.name, p.alias, p.role, p.avatar, p.contact, p.notifications_enabled, p.preferred_category, p.avatar_image_reference
         """;
     private static final Set<String> CATEGORIES = Set.of("INTERIOR_DECORATION", "WEDDINGS", "FESTIVALS", "TRAVEL");
 
@@ -108,7 +109,9 @@ class IdentityService implements ApplicationRunner {
                     """)
                     .param("name", name).param("alias", alias).param("hash", passwords.encode(password))
                     .param("avatar", avatar).param("contact", contact).update(key, "id");
-            return issue(profileById(key.getKey().longValue()));
+            long id = key.getKey().longValue();
+            if (input.avatarPhoto() != null) savePhoto(id, input.avatarPhoto());
+            return issue(profileById(id));
         } catch (DuplicateKeyException conflict) {
             throw ApiFailure.field("alias", "Ese nombre de usuario ya está registrado.");
         }
@@ -173,7 +176,30 @@ class IdentityService implements ApplicationRunner {
         } catch (DuplicateKeyException conflict) {
             throw ApiFailure.field("alias", "Ese nombre de usuario ya está registrado.");
         }
+        if (updates.path("replaceAvatarPhoto").asBoolean(false)) {
+            JsonNode photo = updates.get("avatarPhoto");
+            if (photo == null || photo.isNull()) {
+                db.sql("UPDATE profiles SET avatar_image = NULL, avatar_image_reference = NULL WHERE id = :id")
+                        .param("id", current.id()).update();
+            } else {
+                if (!photo.isTextual()) throw ApiFailure.badRequest("La foto de perfil no es válida.");
+                savePhoto(current.id(), photo.textValue());
+            }
+        }
         return profileById(current.id());
+    }
+
+    private void savePhoto(long id, String encoded) {
+        byte[] bytes = JpegPhoto.fromBase64(encoded);
+        db.sql("UPDATE profiles SET avatar_image = :photo, avatar_image_reference = :reference WHERE id = :id")
+                .param("photo", bytes).param("reference", "avatar:" + JpegPhoto.digest(bytes))
+                .param("id", id).update();
+    }
+
+    byte[] profilePhoto(String authorization) {
+        return db.sql("SELECT avatar_image FROM profiles WHERE id = :id AND avatar_image IS NOT NULL")
+                .param("id", profile(authorization).id()).query((row, number) -> row.getBytes(1)).optional()
+                .orElseThrow(() -> ApiFailure.notFound("El perfil no tiene una foto disponible."));
     }
 
     private Profile profileById(long id) {

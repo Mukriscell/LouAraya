@@ -50,10 +50,14 @@ class UpdateProductImageUseCase(
             }
             throw failure
         }
+        val storedReference = if (imageStorage.serverBacked) {
+            requireNotNull(productRepository.getProductById(productId)?.imageReference) { "No se pudo confirmar la foto guardada." }
+        } else newReference
         withContext(NonCancellable) {
             val oldReference = current.imageReference
-            if (oldReference != null) try { imageStorage.delete(oldReference) } catch (_: Exception) { }
+            if (oldReference != null && oldReference != storedReference) try { imageStorage.delete(oldReference) } catch (_: Exception) { }
+            if (storedReference != newReference) runCatching { imageStorage.delete(newReference) }
         }
-        return newReference
+        return storedReference
     }
 }

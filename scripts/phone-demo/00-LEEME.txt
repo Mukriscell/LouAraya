@@ -1,0 +1,124 @@
+LOUARAYA | DEMOSTRACIÓN EN UN TELÉFONO ANDROID
+
+Preparación del PC
+
+1. Abre Docker Desktop en modo contenedores Linux. Espera a que inicie.
+2. Extrae el RAR completo. Abre la carpeta principal extraída.
+   En la barra de dirección del Explorador escribe powershell y pulsa Enter.
+3. Si el PC no tiene Android SDK Platform-Tools, descarga el ZIP para Windows
+   desde la web de Android. Extrae la carpeta platform-tools dentro de
+   Herramientas y ejecuta esto en el PowerShell que usarás para la demostración.
+
+       $env:Path = (Resolve-Path .\Herramientas\platform-tools).Path + ';' + $env:Path
+
+Si ya tienes el SDK en la ruta habitual de Windows y adb no se reconoce, usa
+esta línea en lugar de la anterior.
+
+       $env:Path = "$env:LOCALAPPDATA\Android\Sdk\platform-tools;$env:Path"
+
+Comprueba con adb version. Android Studio no es necesario. La app y los
+servicios vienen compilados. Si el PC aún no tiene las imágenes de Docker,
+el primer arranque puede requerir internet.
+
+En la edición con imágenes incluidas para PC x64, puedes cargarlas antes de
+entrar a 01_Backend. Ejecuta desde la carpeta principal:
+
+       docker load --input .\Imagenes-Docker\louaraya-imagenes.tar
+
+El pronóstico de Open-Meteo requiere internet para consultar el servicio.
+
+Contenido del RAR
+
+  01_Backend        Docker Compose, servicios Spring Boot y certificados TLS.
+  02_APK            APK release firmado para instalar en Android.
+  03_Documentacion  Evidencia de la prueba de encendido y apagado.
+  04_Codigo         Código fuente del proyecto.
+  Herramientas      Conexión USB opcional y carpeta para Platform-Tools.
+  Imagenes-Docker   Imágenes precargadas en la edición para uso sin descarga.
+
+Preparación del teléfono
+
+1. Activa las opciones para desarrolladores tocando siete veces el número de
+   compilación en Acerca del teléfono. Luego activa Depuración USB.
+2. Conecta el teléfono desbloqueado al PC con un cable USB de datos. Acepta
+   «¿Permitir depuración USB?» en el teléfono para autorizar ese equipo.
+
+Encender el backend
+
+Desde la carpeta principal, entra en 01_Backend y levanta los servicios.
+Espera a que el comando termine. Consulta docker compose ps para ver el estado.
+
+       cd .\01_Backend
+       docker compose up -d --wait
+       docker compose ps
+
+Conectar e instalar el APK firmado
+
+Desde esa misma ventana en 01_Backend, comprueba primero que adb devices -l
+muestre el teléfono con estado device. Luego conecta los puertos e instala.
+
+       adb devices -l
+       adb -d reverse tcp:8441 tcp:18441
+       adb -d reverse tcp:8442 tcp:18442
+       adb -d install -r '..\02_APK\LouAraya Android.apk'
+       adb -d shell am start -n 'cl.duoc.louaraya.control3/cl.duoc.louaraya.MainActivity'
+
+El último comando abre el APK firmado en tu teléfono. Inicia sesión con
+cliente.demo y la contraseña LouDemo2026! para mostrar el catálogo.
+
+También puedes instalar y conectar el teléfono con el script opcional.
+Para usarlo, abre PowerShell en la carpeta principal y ejecuta este comando.
+Si el PC restringe los scripts, usa los comandos de adb anteriores.
+
+       & .\Herramientas\connect-phone.ps1 -PackageRoot (Get-Location).Path
+
+Apagar y encender durante la demostración
+
+1. Deja LouAraya abierta y el cable conectado. Desde 01_Backend, apaga los
+   cuatro servicios Spring Boot. PostgreSQL y el puente HTTPS se quedan
+   encendidos, así puedes demostrar la caída sin tocar la conexión USB.
+
+       docker compose stop identity taller ferias pronostico
+
+   En unos segundos aparece «Error en el servidor, intente más tarde» con
+   el botón «Reintentar». Púlsalo mientras el backend sigue apagado para
+   mostrar que la app continúa sin acceso.
+
+2. Enciende de nuevo los servicios. PostgreSQL conserva sus datos.
+
+       docker compose up -d --wait
+
+   Si el botón sigue visible, pulsa «Reintentar». LouAraya también comprueba
+   la conexión mientras está abierta y puede recuperarse automáticamente.
+
+Al terminar, docker compose stop apaga todo el grupo. También puedes
+detener el grupo louaraya-demo-telefono desde Docker Desktop.
+
+Si adb muestra unauthorized, desbloquea el teléfono y acepta el aviso de
+depuración. Si no aparece en la lista, comprueba el cable y el controlador USB
+del fabricante. Si desconectas el cable, repite los dos comandos adb reverse.
+
+Si no tienes cable
+
+En Android 11 o posterior, puedes usar depuración inalámbrica en una red
+Wi-Fi que permita comunicación entre ambos equipos. En el teléfono, abre
+«Vincular con código de emparejamiento» y usa el puerto de ese diálogo con
+adb pair. Después usa el puerto de la pantalla principal con adb connect.
+
+       adb pair (Read-Host 'IP:puerto del código de emparejamiento')
+       adb connect (Read-Host 'IP:puerto de la pantalla principal')
+       adb devices -l
+
+En los comandos de conexión e instalación, sustituye -d por -s seguido del
+identificador mostrado por adb devices -l. Si la red del campus impide el
+emparejamiento, usa un cable de datos para la demostración.
+
+Documentación oficial
+
+  Docker Desktop para Windows
+  https://docs.docker.com/desktop/setup/install/windows-install/
+  SDK Platform-Tools para Windows
+  https://developer.android.com/tools/releases/platform-tools
+  Depuración en un dispositivo físico y controladores USB
+  https://developer.android.com/studio/run/device
+  https://developer.android.com/studio/run/oem-usb

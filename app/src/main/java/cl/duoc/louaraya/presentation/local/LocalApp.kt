@@ -105,8 +105,8 @@ private fun AuthNavigation(container: AppContainer, vm: LocalAppViewModel, state
             NavHost(nav, startDestination = "welcome", modifier = Modifier.weight(1f),
                 enterTransition = { AtelierMotion.enter() }, exitTransition = { AtelierMotion.exit() },
                 popEnterTransition = { AtelierMotion.enter(back = true) }, popExitTransition = { AtelierMotion.exit(back = true) }) {
-                composable("welcome") { WelcomeScreen(openLogin, openRegistration) }
-                composable("login") { LoginScreen(vm, openRegistration) }
+                composable("welcome") { WelcomeScreen(openLogin, openRegistration, container.productImageStorage) }
+                composable("login") { LoginScreen(vm, openRegistration, container.productImageStorage) }
                 composable("register") {
                     val photoVm: RegistrationPhotoViewModel = viewModel(factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
@@ -283,7 +283,7 @@ private fun MemberNavigation(container: AppContainer, vm: LocalAppViewModel, sta
                 }
                 composable("requests") { RequestsScreen(snapshot, vm, open) }
                 composable("notices") { NoticesScreen(snapshot.notices, actor.id, vm, openNotice, open) }
-                composable("map") { FairMapScreen(snapshot.events) }
+                composable("map") { FairMapScreen(snapshot.events, container.fairForecastSource) }
                 composable("qr") { back ->
                     val imageVm: QrImageViewModel = viewModel(factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")

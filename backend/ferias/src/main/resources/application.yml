@@ -1,0 +1,19 @@
+server:
+  address: ${LOUARAYA_BIND:127.0.0.1}
+  port: ${LOUARAYA_FERIAS_PORT:8083}
+spring:
+  application:
+    name: louaraya-ferias
+  datasource:
+    url: ${LOUARAYA_FERIAS_DB_URL:jdbc:postgresql://127.0.0.1:${LOUARAYA_DB_PORT:54329}/louaraya?currentSchema=ferias}
+    username: ${LOUARAYA_DB_USER:louaraya}
+    password: ${LOUARAYA_DB_PASSWORD:}
+  flyway:
+    default-schema: ferias
+    schemas: ferias
+    create-schemas: true
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

@@ -8,8 +8,14 @@ public record Profile(
         int avatar,
         String contact,
         boolean notificationsEnabled,
-        String preferredCategory
+        String preferredCategory,
+        String avatarImageReference
 ) {
+    public Profile(long id, String name, String alias, Role role, int avatar, String contact,
+                   boolean notificationsEnabled, String preferredCategory) {
+        this(id, name, alias, role, avatar, contact, notificationsEnabled, preferredCategory, null);
+    }
+
     public enum Role { CLIENT, ADMIN }
 
     public void requireAdmin() {

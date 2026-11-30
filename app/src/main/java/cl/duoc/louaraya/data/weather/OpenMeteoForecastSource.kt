@@ -91,17 +91,19 @@ internal class OpenMeteoForecastSource(
     private fun unavailable(reason: Reason) = FairForecastResult.Unavailable(reason)
 
     companion object {
-        val publicApi: FairForecastSource by lazy {
+        val publicApi: FairForecastSource by lazy { forAddress("https://api.open-meteo.com/") }
+
+        fun forAddress(address: String): FairForecastSource {
             val http = OkHttpClient.Builder()
                 .callTimeout(8, TimeUnit.SECONDS)
                 .build()
             val api = Retrofit.Builder()
-                .baseUrl("https://api.open-meteo.com/")
+                .baseUrl(address)
                 .client(http)
                 .addConverterFactory(GsonConverterFactory.create())
                 .build()
                 .create(OpenMeteoApi::class.java)
-            OpenMeteoForecastSource(api)
+            return OpenMeteoForecastSource(api)
         }
     }
 }

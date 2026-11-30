@@ -5,6 +5,7 @@ import cl.duoc.louaraya.domain.model.Collection
 import cl.duoc.louaraya.domain.model.CommercialRequest
 import cl.duoc.louaraya.domain.model.ExplorationEvent
 import cl.duoc.louaraya.domain.model.ExplorationJourney
+import cl.duoc.louaraya.domain.model.FairEvent
 import cl.duoc.louaraya.domain.model.LocalNotice
 import cl.duoc.louaraya.domain.model.LocalSnapshot
 import cl.duoc.louaraya.domain.model.Product
@@ -14,6 +15,8 @@ import cl.duoc.louaraya.domain.model.StockMovement
 import cl.duoc.louaraya.domain.model.StockMovementType
 import cl.duoc.louaraya.domain.model.UserProfile
 import cl.duoc.louaraya.domain.usecase.QuotationDetails
+import okhttp3.RequestBody
+import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -22,20 +25,25 @@ import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
+import retrofit2.http.Streaming
 
 internal data class Credentials(val alias: String, val password: String)
-internal data class Registration(val name: String, val alias: String, val password: String, val avatar: Int, val contact: String)
+internal data class Registration(val name: String, val alias: String, val password: String, val avatar: Int, val contact: String, val avatarPhoto: String? = null)
 internal data class AccountResponse(val token: String, val profile: UserProfile)
+internal data class BackendHealth(val status: String)
 internal data class ProfileChanges(
     val name: String, val alias: String, val avatar: Int, val contact: String,
-    val notificationsEnabled: Boolean, val preferredCategory: String?
+    val notificationsEnabled: Boolean, val preferredCategory: String?,
+    val replaceAvatarPhoto: Boolean = false, val avatarPhoto: String? = null
 )
 
 internal interface IdentityApi {
+    @GET("actuator/health") suspend fun health(): BackendHealth
     @POST("auth/login") suspend fun login(@Body credentials: Credentials): AccountResponse
     @POST("auth/register") suspend fun register(@Body registration: Registration): AccountResponse
     @POST("auth/logout") suspend fun logout(@Header("Authorization") authorization: String)
     @PATCH("profiles/me") suspend fun updateProfile(@Header("Authorization") authorization: String, @Body changes: ProfileChanges): UserProfile
+    @Streaming @GET("profiles/me/photo") suspend fun profilePhoto(@Header("Authorization") authorization: String): ResponseBody
 }
 
 internal data class ProductChanges(
@@ -69,7 +77,8 @@ internal data class WorkshopSnapshot(
     val journeys: List<ExplorationJourney>?,
     val explorationEvents: List<ExplorationEvent>?,
     val stockMovements: List<StockMovement>?,
-    val hiddenRequestIds: Set<Long>?
+    val hiddenRequestIds: Set<Long>?,
+    val events: List<FairEvent>? = null
 ) {
     fun toDomain() = LocalSnapshot(
         profile = profile,
@@ -78,6 +87,7 @@ internal data class WorkshopSnapshot(
         favoriteIds = favoriteIds.orEmpty(),
         collections = collections.orEmpty(),
         campaigns = campaigns.orEmpty(),
+        events = events.orEmpty(),
         notices = notices.orEmpty(),
         favoriteCollectionIds = favoriteCollectionIds.orEmpty(),
         journeys = journeys.orEmpty(),
@@ -88,9 +98,12 @@ internal data class WorkshopSnapshot(
 }
 
 internal interface WorkshopApi {
+    @GET("actuator/health") suspend fun health(): BackendHealth
     @GET("snapshot") suspend fun snapshot(@Header("Authorization") authorization: String): WorkshopSnapshot
     @POST("products") suspend fun createProduct(@Header("Authorization") authorization: String, @Body product: ProductChanges): Product
     @PATCH("products/{id}") suspend fun editProduct(@Header("Authorization") authorization: String, @Path("id") id: Long, @Body product: ProductChanges): Product
+    @Streaming @GET("products/{id}/photo") suspend fun productPhoto(@Header("Authorization") authorization: String?, @Path("id") id: Long): ResponseBody
+    @PUT("products/{id}/photo") suspend fun updatePhoto(@Header("Authorization") authorization: String, @Path("id") id: Long, @Body photo: RequestBody): Product
     @DELETE("products/{id}") suspend fun deactivateProduct(@Header("Authorization") authorization: String, @Path("id") id: Long)
     @POST("products/{id}/stock-movements") suspend fun moveStock(@Header("Authorization") authorization: String, @Path("id") id: Long, @Body stock: StockUpdate): StockMovement
     @POST("requests") suspend fun createRequest(@Header("Authorization") authorization: String, @Body request: NewRequest): CommercialRequest

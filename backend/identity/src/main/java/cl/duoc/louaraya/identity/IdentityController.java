@@ -1,9 +1,12 @@
 package cl.duoc.louaraya.identity;
 
 import cl.duoc.louaraya.common.Profile;
+import cl.duoc.louaraya.common.JpegPhoto;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -34,6 +37,11 @@ public class IdentityController {
     @GetMapping("/profiles/me")
     Profile profile(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         return identity.profile(authorization);
+    }
+
+    @GetMapping(value = "/profiles/me/photo", produces = MediaType.IMAGE_JPEG_VALUE)
+    ResponseEntity<byte[]> photo(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return JpegPhoto.response(identity.profilePhoto(authorization));
     }
 
     @PatchMapping("/profiles/me")

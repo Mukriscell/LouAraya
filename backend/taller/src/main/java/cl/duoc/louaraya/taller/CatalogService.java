@@ -1,6 +1,7 @@
 package cl.duoc.louaraya.taller;
 
 import cl.duoc.louaraya.common.ApiFailure;
+import cl.duoc.louaraya.common.JpegPhoto;
 import cl.duoc.louaraya.common.Profile;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -18,7 +19,7 @@ import static cl.duoc.louaraya.taller.TallerModels.*;
 @Service
 class CatalogService {
     static final String PRODUCT_COLUMNS = "id, name, width_cm, length_cm, material, price, campaign_category, "
-            + "NULL AS image_reference, description, availability, active, stock";
+            + "image_reference, description, availability, active, stock";
 
     private final JdbcClient db;
     private final MemberData members;
@@ -45,6 +46,23 @@ class CatalogService {
     Product product(long id, boolean lock) {
         return db.sql("SELECT " + PRODUCT_COLUMNS + " FROM products WHERE id = :id" + (lock ? " FOR UPDATE" : ""))
                 .param("id", id).query(Product.class).optional().orElseThrow(CatalogService::productMissing);
+    }
+
+    byte[] productPhoto(long id, Profile actor) {
+        return db.sql("SELECT photo FROM products WHERE id = :id AND photo IS NOT NULL AND (active = true OR :admin = true)")
+                .param("id", id).param("admin", isAdmin(actor))
+                .query((row, number) -> row.getBytes(1)).optional()
+                .orElseThrow(() -> ApiFailure.notFound("La pieza no tiene una foto disponible."));
+    }
+
+    @Transactional
+    public Product updatePhoto(Profile actor, long id, byte[] photo) {
+        actor.requireAdmin();
+        int updated = db.sql("UPDATE products SET photo = :photo, image_reference = :reference WHERE id = :id")
+                .param("photo", photo).param("reference", "product:" + id + ":" + JpegPhoto.digest(photo))
+                .param("id", id).update();
+        if (updated == 0) throw productMissing();
+        return product(id, false);
     }
 
     @Transactional

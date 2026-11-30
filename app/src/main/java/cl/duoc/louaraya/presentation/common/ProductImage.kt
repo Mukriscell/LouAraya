@@ -62,7 +62,7 @@ fun ProductImage(
             else -> ProductImageLoadState.DemoFallback
         }
     }
-    val resource = demoProductImageResource(productId)
+    val resource = demoProductImageResource(productId).takeUnless { storage?.serverBacked == true }
     Box(
         modifier = modifier
             .background(MaterialTheme.colorScheme.surfaceVariant)

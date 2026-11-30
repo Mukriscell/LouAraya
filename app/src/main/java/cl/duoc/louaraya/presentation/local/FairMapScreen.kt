@@ -70,7 +70,7 @@ internal fun interface FairMapReadinessProvider { fun read(): FairMapReadiness }
 internal fun interface FairMapDirectionsOpener { fun open(url: String): Boolean }
 
 @Composable
-internal fun FairMapScreen(events: List<FairEvent>) {
+internal fun FairMapScreen(events: List<FairEvent>, forecastSource: FairForecastSource = OpenMeteoForecastSource.publicApi) {
     val context = LocalContext.current
     val provider = remember(context) { FairMapReadinessProvider { readFairMapReadiness(context) } }
     val opener = remember(context) {
@@ -79,7 +79,7 @@ internal fun FairMapScreen(events: List<FairEvent>) {
             true
         }
     }
-    FairMapScreenContent(events, provider, opener, observeConnectivity = true, forecastSource = OpenMeteoForecastSource.publicApi)
+    FairMapScreenContent(events, provider, opener, observeConnectivity = true, forecastSource = forecastSource)
 }
 
 

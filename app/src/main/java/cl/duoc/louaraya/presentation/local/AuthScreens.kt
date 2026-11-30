@@ -1,5 +1,8 @@
 package cl.duoc.louaraya.presentation.local
 
+import cl.duoc.louaraya.domain.image.ProductImageStorage
+import cl.duoc.louaraya.presentation.common.ProductImage
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,9 +30,9 @@ import androidx.compose.ui.unit.sp
 import cl.duoc.louaraya.R
 
 @Composable
-internal fun WelcomeScreen(login: () -> Unit, register: () -> Unit) {
+internal fun WelcomeScreen(login: () -> Unit, register: () -> Unit, photos: ProductImageStorage? = null) {
     Page(maxWidth = 600.dp, topPadding = 0.dp, horizontalPadding = 0.dp, spacing = 0.dp, animated = false) {
-        WelcomeCarousel()
+        WelcomeCarousel(photos)
         Column(Modifier.padding(horizontal = 26.dp)) {
             Text("MACRAMÉ · DISEÑO CHILENO", Modifier.authEntrance(180, 6f, 550, 650), style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(10.dp))
@@ -54,7 +57,7 @@ internal fun WelcomeScreen(login: () -> Unit, register: () -> Unit) {
 }
 
 @Composable
-private fun WelcomeCarousel() {
+private fun WelcomeCarousel(photos: ProductImageStorage?) {
     val motion = LocalAuthMotion.current
     var offset by rememberSaveable { mutableFloatStateOf(0f) }
     var frozenPage by rememberSaveable { mutableIntStateOf(0) }
@@ -66,7 +69,6 @@ private fun WelcomeCarousel() {
         offset = (if (index == 0) 0f else 4_000f) - motion.cycle.value
     }
     val names = listOf("Tapiz Aurora", "Colgante Brisa")
-    val photos = listOf(R.drawable.product_tapiz_aurora, R.drawable.product_colgante_brisa)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val ratio = maxWidth.value / 393f
         val photoHeight = 310.dp * ratio
@@ -78,11 +80,11 @@ private fun WelcomeCarousel() {
                     stateDescription = "${selected + 1} de 2"
                     customActions = names.mapIndexed { index, name -> CustomAccessibilityAction("Mostrar $name") { show(index); true } }
                 }) {
-                photos.forEachIndexed { index, photo ->
+                names.forEachIndexed { index, name ->
                     Box(Modifier.matchParentSize().graphicsLayer { translationX = (index - position) * size.width }.clearAndSetSemantics { }) {
-                        Image(painterResource(photo), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        AuthProductPhoto(index + 1L, photos, Modifier.fillMaxSize())
                         Box(Modifier.fillMaxWidth().height(140.dp * ratio).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .32f)))))
-                        Text(names[index].uppercase(), Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 25.dp * ratio).clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = .28f)).padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 14.sp), color = MaterialTheme.colorScheme.background)
+                        Text(name.uppercase(), Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 25.dp * ratio).clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = .28f)).padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 14.sp), color = MaterialTheme.colorScheme.background)
                     }
                 }
             }
@@ -101,7 +103,7 @@ private fun WelcomeCarousel() {
 }
 
 @Composable
-internal fun LoginScreen(vm: LocalAppViewModel, register: () -> Unit) {
+internal fun LoginScreen(vm: LocalAppViewModel, register: () -> Unit, photos: ProductImageStorage? = null) {
     var alias by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     val state by vm.uiState.collectAsState()
@@ -112,7 +114,7 @@ internal fun LoginScreen(vm: LocalAppViewModel, register: () -> Unit) {
             SecondaryAction("Crear cuenta", onClick = register)
         }
     }) {
-        LoginHero()
+        LoginHero(photos)
         AuthThread(AuthScene.LOGIN)
         Column(Modifier.padding(horizontal = 24.dp).padding(top = 20.dp).authEntrance(80, 9f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("DE VUELTA AL TALLER", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = MaterialTheme.colorScheme.primary)
@@ -125,7 +127,7 @@ internal fun LoginScreen(vm: LocalAppViewModel, register: () -> Unit) {
             Text("Ingresa con el nombre de usuario que elegiste al crear tu cuenta.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(20.dp)) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.product_colgante_brisa), "Colgante Brisa", Modifier.size(64.dp, 72.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+                    AuthProductPhoto(2, photos, Modifier.size(64.dp, 72.dp).clip(RoundedCornerShape(14.dp)), "Colgante Brisa")
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Hecho despacio.\nPara quedarse.", style = editorial(18, 20, FontWeight.SemiBold))
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -140,9 +142,9 @@ internal fun LoginScreen(vm: LocalAppViewModel, register: () -> Unit) {
 }
 
 @Composable
-private fun LoginHero() {
+private fun LoginHero(photos: ProductImageStorage?) {
     Box(Modifier.fillMaxWidth().height(158.dp).clipToBounds()) {
-        Image(painterResource(R.drawable.product_tapiz_aurora), null, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Bottom, unbounded = true).requiredHeight(220.dp).authPhotoMotion(), contentScale = ContentScale.Crop)
+        AuthProductPhoto(1, photos, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Bottom, unbounded = true).requiredHeight(220.dp).authPhotoMotion())
         Box(Modifier.fillMaxWidth().height(140.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))))
         AuthSeal(AuthScene.LOGIN, Modifier.align(Alignment.TopEnd).padding(end = 28.dp).offset(y = 66.dp))
         Row(Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -150,4 +152,10 @@ private fun LoginHero() {
             Text("lou araya", style = editorial(22, 28, FontWeight.SemiBold))
         }
     }
+}
+
+@Composable
+private fun AuthProductPhoto(id: Long, photos: ProductImageStorage?, modifier: Modifier, description: String? = null) {
+    val reference = "product:$id:preview".takeIf { photos?.serverBacked == true }
+    ProductImage(id, reference, photos, modifier, contentDescription = description)
 }

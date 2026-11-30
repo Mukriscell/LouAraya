@@ -34,8 +34,10 @@ val emulatorTlsResources = providers.gradleProperty("louArayaEmulatorTlsResource
 val control3Coverage = providers.gradleProperty("louArayaCoverage").orNull == "true"
 if (control3Coverage) apply(plugin = "jacoco")
 if (emulatorTlsResources != null) {
-    require(listOf(identityUrl, tallerUrl).all { URI(it).scheme == "https" && URI(it).host == "10.0.2.2" }) {
-        "El certificado local de evaluación solo se usa con ambos servicios HTTPS en el emulador."
+    val localServices = listOf(identityUrl, tallerUrl).map(::URI)
+    require(localServices.all { it.scheme == "https" && it.host in setOf("10.0.2.2", "127.0.0.1") } &&
+        localServices.map { it.host }.distinct().size == 1) {
+        "El certificado local requiere ambas URL HTTPS para el emulador o para ADB reverse."
     }
 }
 val releaseSigning = Properties().apply {
@@ -52,8 +54,8 @@ android {
         applicationId = "cl.duoc.louaraya"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resValue("string", "control3_identity_url", "")

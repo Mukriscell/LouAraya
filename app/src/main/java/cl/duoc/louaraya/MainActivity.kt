@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import cl.duoc.louaraya.presentation.local.LouArayaApp
+import cl.duoc.louaraya.presentation.local.BackendGate
 import cl.duoc.louaraya.ui.theme.LouArayaTheme
 
 class MainActivity : ComponentActivity() {
@@ -28,7 +29,11 @@ class MainActivity : ComponentActivity() {
         val container = (application as LouArayaApplication).container
         container.localNotificationCoordinator.refresh(deferDelivery = noticeRequest != null)
         container.localNotificationCoordinator.start()
-        setContent { LouArayaTheme { LouArayaApp(container, noticeRequest) { noticeRequest = null } } }
+        setContent {
+            LouArayaTheme {
+                BackendGate(container) { LouArayaApp(container, noticeRequest) { noticeRequest = null } }
+            }
+        }
     }
     override fun onResume() {
         super.onResume()

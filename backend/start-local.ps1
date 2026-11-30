@@ -20,14 +20,18 @@ $env:LOUARAYA_BIND = '127.0.0.1'
 
 $identityPort = if ($env:LOUARAYA_IDENTITY_PORT) { [int]$env:LOUARAYA_IDENTITY_PORT } else { 8081 }
 $tallerPort = if ($env:LOUARAYA_TALLER_PORT) { [int]$env:LOUARAYA_TALLER_PORT } else { 8082 }
-$ports = @($identityPort, $tallerPort)
-if ($identityPort -eq $tallerPort) { throw 'Identidad y Taller deben usar puertos distintos.' }
+$feriasPort = if ($env:LOUARAYA_FERIAS_PORT) { [int]$env:LOUARAYA_FERIAS_PORT } else { 8083 }
+$pronosticoPort = if ($env:LOUARAYA_PRONOSTICO_PORT) { [int]$env:LOUARAYA_PRONOSTICO_PORT } else { 8084 }
+$ports = @($identityPort, $tallerPort, $feriasPort, $pronosticoPort)
+if (@($ports | Sort-Object -Unique).Count -ne $ports.Count) { throw 'Los cuatro servicios deben usar puertos distintos.' }
 foreach ($port in $ports) {
     if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) {
         throw "El puerto $port ya está ocupado. Configura otro o detén la instancia anterior."
     }
 }
 $env:LOUARAYA_IDENTITY_URL = "http://127.0.0.1:$identityPort"
+$env:LOUARAYA_FERIAS_URL = "http://127.0.0.1:$feriasPort"
+$env:LOUARAYA_PRONOSTICO_URL = "http://127.0.0.1:$pronosticoPort"
 
 function Assert-NativeSuccess([string]$task) {
     if ($LASTEXITCODE -ne 0) { throw "$task falló (código $LASTEXITCODE)." }
@@ -72,6 +76,8 @@ $started = [System.Collections.Generic.List[System.Diagnostics.Process]]::new()
 try {
     $started.Add((Start-ServiceJar 'identity' $identityPort))
     $started.Add((Start-ServiceJar 'taller' $tallerPort))
+    $started.Add((Start-ServiceJar 'ferias' $feriasPort))
+    $started.Add((Start-ServiceJar 'pronostico' $pronosticoPort))
     for ($index = 0; $index -lt $ports.Count; $index++) {
         $port = $ports[$index]
         $service = $started[$index]
@@ -92,5 +98,5 @@ try {
     throw
 }
 
-Write-Output "Identidad y Taller están activos en http://127.0.0.1:$identityPort y http://127.0.0.1:$tallerPort."
+Write-Output "Identidad, Taller, Ferias y Pronóstico están activos en los puertos $identityPort, $tallerPort, $feriasPort y $pronosticoPort."
 Write-Output "Procesos Java: $($started.Id -join ', '). Los registros están en backend/*.log."

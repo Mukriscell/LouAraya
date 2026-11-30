@@ -1,9 +1,17 @@
 package cl.duoc.louaraya.taller;
 
+import cl.duoc.louaraya.common.JpegPhoto;
 import cl.duoc.louaraya.common.Profile;
+import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
+import java.time.LocalDate;
 import java.util.List;
 
 import static cl.duoc.louaraya.taller.TallerModels.*;
@@ -16,14 +24,18 @@ class TallerController {
     private final RequestService requests;
     private final MemberData members;
     private final SnapshotService snapshots;
+    private final FeriasClient ferias;
+    private final PronosticoClient pronostico;
 
     TallerController(IdentityClient identities, CatalogService catalog, RequestService requests, MemberData members,
-                     SnapshotService snapshots) {
+                     SnapshotService snapshots, FeriasClient ferias, PronosticoClient pronostico) {
         this.identities = identities;
         this.catalog = catalog;
         this.requests = requests;
         this.members = members;
         this.snapshots = snapshots;
+        this.ferias = ferias;
+        this.pronostico = pronostico;
     }
 
     @GetMapping("/products")
@@ -34,6 +46,19 @@ class TallerController {
     @GetMapping("/products/{id}")
     Product product(@RequestHeader(value = AUTHORIZATION, required = false) String auth, @PathVariable long id) {
         return catalog.product(id, optionalProfile(auth));
+    }
+
+    @GetMapping(value = "/products/{id}/photo", produces = MediaType.IMAGE_JPEG_VALUE)
+    ResponseEntity<byte[]> photo(@RequestHeader(value = AUTHORIZATION, required = false) String auth, @PathVariable long id) {
+        return JpegPhoto.response(catalog.productPhoto(id, optionalProfile(auth)));
+    }
+
+    @PutMapping(value = "/products/{id}/photo", consumes = MediaType.IMAGE_JPEG_VALUE)
+    Product uploadPhoto(@RequestHeader(value = AUTHORIZATION, required = false) String auth,
+                        @PathVariable long id, HttpServletRequest request) throws IOException {
+        Profile admin = actor(auth);
+        admin.requireAdmin();
+        return catalog.updatePhoto(admin, id, JpegPhoto.read(request.getInputStream()));
     }
 
     @PostMapping("/products")
@@ -57,7 +82,14 @@ class TallerController {
 
     @GetMapping("/snapshot")
     Snapshot snapshot(@RequestHeader(value = AUTHORIZATION, required = false) String auth) {
-        return snapshots.read(actor(auth));
+        return snapshots.read(actor(auth), ferias.events());
+    }
+
+    @GetMapping("/v1/forecast")
+    JsonNode forecast(@RequestParam double latitude, @RequestParam double longitude,
+                      @RequestParam("start_date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate start,
+                      @RequestParam("end_date") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end) {
+        return pronostico.daily(latitude, longitude, start, end);
     }
 
     @GetMapping("/requests")

@@ -65,6 +65,9 @@ class LocalUseCases(private val repository: LocalRepository, private val now: ()
         validateContact(contact)
         fieldRequire(repository.profiles().none { it.alias == normalized }, "alias", "Este nombre de usuario ya está registrado. Prueba con uno diferente.")
         require(avatarImageReference == null || avatarImageReference.matches(Regex("avatar-images/[0-9a-fA-F-]{36}\\.jpg"))) { "La fotografía no es válida." }
+        if (connected != null && avatarImageReference != null) {
+            return@transaction connected.registerWithPhoto(name.trim(), normalized, password, avatar, contact.trim(), avatarImageReference)
+        }
         val profile = repository.register(name.trim(), normalized, password, avatar, contact.trim())
         if (avatarImageReference == null) profile
         else profile.copy(avatarImageReference = avatarImageReference).also { repository.updateProfile(it) }
