@@ -1,5 +1,6 @@
 package cl.duoc.louaraya.data.remote
 
+import android.util.Base64
 import cl.duoc.louaraya.data.repository.RoomLocalRepository
 import cl.duoc.louaraya.domain.model.Campaign
 import cl.duoc.louaraya.domain.model.Collection
@@ -20,13 +21,19 @@ import cl.duoc.louaraya.domain.usecase.FormValidationException
 import cl.duoc.louaraya.domain.usecase.QuotationDetails
 import com.google.gson.Gson
 import com.google.gson.JsonParseException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType
+import okhttp3.RequestBody
+import okhttp3.ResponseBody
 import retrofit2.HttpException
 import java.io.IOException
 import java.security.GeneralSecurityException
@@ -39,7 +46,9 @@ internal class ConnectedLocalRepository(
     private val gson: Gson,
     private val clock: () -> Long = System::currentTimeMillis,
     private val forgetPushDevice: (Long) -> String? = { null },
-    private val campaignPreferencesChanged: (UserProfile) -> Unit = {}
+    private val campaignPreferencesChanged: (UserProfile) -> Unit = {},
+    private val readProductUpload: suspend (String) -> ByteArray? = { null },
+    private val readAvatarUpload: suspend (String) -> ByteArray? = { null }
 ) : ConnectedBusinessRepository, LocalRepository by local {
     private data class State(
         val session: ConnectedSession? = null,
@@ -56,6 +65,22 @@ internal class ConnectedLocalRepository(
     private val pushLock = Mutex()
     private var initialized = false
     override val connectionWarning get() = state.warning
+
+    suspend fun backendAvailable(): Boolean = coroutineScope {
+        val identityHealthy = async { isHealthy { identity.health() } }
+        val workshopHealthy = async { isHealthy { workshop.health() } }
+        val identityUp = identityHealthy.await()
+        val workshopUp = workshopHealthy.await()
+        identityUp && workshopUp
+    }
+
+    private suspend fun isHealthy(probe: suspend () -> BackendHealth): Boolean = try {
+        probe().status == "UP"
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
 
     override fun observeChanges() = merge(local.observeChanges(), flow {
         while (true) {
@@ -83,7 +108,7 @@ internal class ConnectedLocalRepository(
         val current = state
         val expected = current.session ?: return null
         val mirror = local.session()?.takeIf { it.id == expected.userId } ?: return null
-        return current.snapshot.profile?.copy(avatarImageReference = mirror.avatarImageReference) ?: mirror
+        return current.snapshot.profile ?: mirror.copy(avatarImageReference = null)
     }
 
     override suspend fun profiles() = listOfNotNull(session())
@@ -101,14 +126,24 @@ internal class ConnectedLocalRepository(
         identity.register(Registration(name, alias, password, avatar, contact))
     })
 
+    override suspend fun registerWithPhoto(name: String, alias: String, password: String, avatar: Int, contact: String, photoReference: String): UserProfile {
+        val photo = encodeAvatar(photoReference)
+        return activate(call { identity.register(Registration(name, alias, password, avatar, contact, photo)) })
+    }
+
+    private suspend fun encodeAvatar(reference: String): String {
+        val bytes = requireNotNull(readAvatarUpload(reference)) { "No se pudo leer la foto seleccionada." }
+        return Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }
+
     private suspend fun activate(response: AccountResponse): UserProfile {
-        val profile = response.profile.copy(avatarImageReference = null)
+        val profile = response.profile
         require(profile.id > 0 && response.token.isNotBlank()) { "La respuesta de inicio de sesión no es válida." }
         val session = ConnectedSession(response.token, profile.id)
         local.startConnectedSession(profile)
         onDisk { storage.saveSession(session) }
         synchronized(stateLock) { state = State(session, LocalSnapshot(profile = profile)) }
-        return local.session() ?: profile
+        return profile
     }
 
     override suspend fun signOut() {
@@ -147,8 +182,6 @@ internal class ConnectedLocalRepository(
                 val profile = checkNotNull(snapshot.profile)
                 check(profile.id == account.userId) { "El servidor devolvió datos de otra sesión." }
                 snapshot.copy(
-                    profile = profile.copy(avatarImageReference = null),
-                    products = snapshot.products.map { it.copy(imageReference = null) },
                     requests = snapshot.requests.filter { profile.role == UserRole.ADMIN || it.ownerId == account.userId },
                     notices = snapshot.notices.filter { it.userId == account.userId },
                     stockMovements = snapshot.stockMovements.takeIf { profile.role == UserRole.ADMIN }.orEmpty()
@@ -179,15 +212,16 @@ internal class ConnectedLocalRepository(
     override suspend fun updateProfile(profile: UserProfile) {
         val current = requireNotNull(session()) { "Inicia sesión para continuar." }
         require(profile.id == current.id) { "La sesión cambió. Abre tu perfil de nuevo." }
+        val changedPhoto = profile.avatarImageReference != current.avatarImageReference
         val changes = profile.changes()
-        if (changes == current.changes()) {
-            // Profile photos stay in private device storage.
-            local.updateProfile(profile)
+        if (changes == current.changes() && !changedPhoto) {
             return
         }
-        val updated = write({ api -> identity.updateProfile(api, changes) }) { snapshot, saved -> snapshot.copy(profile = saved) }
+        val photo = if (changedPhoto) profile.avatarImageReference?.let { encodeAvatar(it) } else null
+        val update = changes.copy(replaceAvatarPhoto = changedPhoto, avatarPhoto = photo)
+        val updated = write({ api -> identity.updateProfile(api, update) }) { snapshot, saved -> snapshot.copy(profile = saved) }
         local.startConnectedSession(updated)
-        local.updateProfile(updated.copy(avatarImageReference = profile.avatarImageReference))
+        local.updateProfile(updated)
         if (current.notificationsEnabled != updated.notificationsEnabled || current.preferredCategory != updated.preferredCategory) {
             campaignPreferencesChanged(updated)
         }
@@ -195,10 +229,8 @@ internal class ConnectedLocalRepository(
 
     private fun UserProfile.changes() = ProfileChanges(name, alias, avatar, contact, notificationsEnabled, preferredCategory)
 
-    override suspend fun products(): List<Product> {
-        val references = local.products().associate { it.id to it.imageReference }
-        return state.snapshot.products.map { it.copy(imageReference = references[it.id]) }
-    }
+    override suspend fun products(): List<Product> = state.snapshot.products
+    override suspend fun events() = state.snapshot.events
 
     override suspend fun requests(ownerId: Long?) = state.snapshot.requests.filter { ownerId == null || it.ownerId == ownerId }
     override suspend fun request(id: Long) = state.snapshot.requests.find { it.id == id }
@@ -330,14 +362,40 @@ internal class ConnectedLocalRepository(
         }
     }
 
-    /** Browse traces remain device-local. All catalog reads and stock edits still use the server. */
+    suspend fun downloadProductPhoto(reference: String): ByteArray? {
+        val id = PRODUCT_PHOTO.matchEntire(reference)?.groupValues?.get(1)?.toLongOrNull() ?: return null
+        return readPhoto { workshop.productPhoto(state.session?.authorization, id) }
+    }
+
+    suspend fun downloadAvatarPhoto(reference: String): ByteArray? {
+        val before = state
+        val session = before.session ?: return null
+        if (before.snapshot.profile?.avatarImageReference != reference) return null
+        val bytes = readPhoto { identity.profilePhoto(session.authorization) }
+        return bytes.takeIf { state.session == session && state.snapshot.profile?.avatarImageReference == reference }
+    }
+
+    private suspend fun readPhoto(fetch: suspend () -> ResponseBody): ByteArray? = try {
+        call { fetch().use { body ->
+            withContext(Dispatchers.IO) {
+                val source = body.source()
+                if (source.request(MAX_PHOTO_BYTES + 1)) null else source.readByteArray()
+            }
+        } }
+    } catch (_: RemoteFailure) {
+        null
+    }
+
     fun productImages(): ProductRepository = object : ProductRepository {
         override suspend fun getProducts() = products()
         override suspend fun getProductById(id: Long) = products().find { it.id == id }
-        override suspend fun updateImageReference(id: Long, imageReference: String): Boolean = local.transaction {
-            val product = getProductById(id) ?: return@transaction false
-            local.saveProduct(product.copy(imageReference = imageReference))
-            true
+        override suspend fun updateImageReference(id: Long, imageReference: String): Boolean {
+            val bytes = requireNotNull(readProductUpload(imageReference)) { "No se pudo leer la foto seleccionada." }
+            val body = RequestBody.create(MediaType.parse("image/jpeg"), bytes)
+            write({ workshop.updatePhoto(it, id, body) }) { snapshot, saved ->
+                snapshot.copy(products = snapshot.products.replace(saved, Product::id))
+            }
+            return true
         }
     }
 
@@ -409,6 +467,8 @@ internal class ConnectedLocalRepository(
 
     private companion object {
         const val REFRESH_INTERVAL = 3_000L
+        const val MAX_PHOTO_BYTES = 2L * 1024 * 1024
+        val PRODUCT_PHOTO = Regex("product:([1-9][0-9]*):(?:[a-f0-9]{64}|preview)")
     }
 }
 

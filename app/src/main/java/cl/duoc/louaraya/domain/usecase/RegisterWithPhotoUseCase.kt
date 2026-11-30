@@ -17,6 +17,7 @@ class RegisterWithPhotoUseCase(private val local: LocalUseCases, private val sto
                 if (reference != null) runCatching { storage.delete(reference) }
                 throw failure
             }
+            if (reference != null && profile.avatarImageReference != reference) runCatching { storage.delete(reference) }
             if (photoUri != null) runCatching { storage.deleteCameraCapture(photoUri) }
             profile
         }

@@ -1,8 +1,8 @@
 # Servicios de LouAraya
 
-El backend del Control 3 contiene dos servicios Spring Boot. Identidad registra cuentas, autentica sesiones y gestiona el perfil. Taller conserva el catálogo, las colecciones, las campañas, las solicitudes, la bodega, los favoritos y los avisos. Taller consulta a Identidad para resolver cada sesión. Los roles y el dueño de una solicitud se resuelven en el servidor.
+El backend del Control 3 ejecuta cuatro aplicaciones Spring Boot. Identidad gestiona cuentas, sesiones y perfiles. Taller conserva el catálogo, las fotos de piezas, las solicitudes y la bodega. Ferias administra la agenda de eventos y sus ubicaciones. Pronóstico consulta Open-Meteo por fecha y coordenadas. Android usa Retrofit para consultar la agenda y el pronóstico a través de Taller.
 
-Ambos servicios usan PostgreSQL 17 y Flyway. El entorno de desarrollo usa una instancia de PostgreSQL con los esquemas `identity` y `taller`, cada uno con sus propias migraciones. La entrega de una solicitud confirma el estado, registra el movimiento y descuenta el stock en una transacción. Las escrituras de solicitudes y de bodega aceptan una clave de idempotencia por cuenta para resolver reintentos.
+Identidad, Taller y Ferias usan PostgreSQL 17 y Flyway con los esquemas `identity`, `taller` y `ferias`. Pronóstico obtiene los datos meteorológicos bajo demanda. La entrega de una solicitud confirma el estado, registra el movimiento y descuenta el stock en una transacción. Las escrituras de solicitudes y de bodega aceptan una clave de idempotencia por cuenta para resolver reintentos.
 
 ## Iniciar en Windows
 
@@ -14,17 +14,19 @@ Desde la raíz del repositorio, ejecuta:
 pwsh -File .\backend\start-local.ps1
 ```
 
-El script crea una contraseña local de PostgreSQL en el archivo ignorado `backend/.env`, inicia el contenedor y compila ambos JAR. Los procesos se enlazan a `127.0.0.1` en los puertos 8081 y 8082. El script espera a que ambos servicios respondan. Usa `-SkipBuild` para reutilizar JAR ya compilados.
+El script crea una contraseña local de PostgreSQL en el archivo ignorado `backend/.env`, inicia el contenedor y compila los cuatro JAR. El script espera a que los servicios respondan. Usa `-SkipBuild` para reutilizar los JAR ya compilados del paquete.
 
 | Servicio | Puerto local | Comprobación |
 | --- | --- | --- |
 | Identidad | 8081 | `GET /actuator/health` |
 | Taller | 8082 | `GET /actuator/health` y `GET /products` |
+| Ferias | 8083 | `GET /actuator/health` y `GET /fairs` |
+| Pronóstico | 8084 | `GET /actuator/health` y `GET /v1/forecast` |
 | PostgreSQL | 54329 | `docker compose --project-directory backend ps` |
 
 Las cuentas ficticias del script son `cliente.demo`, `cliente2.demo` y `admin.demo`, con contraseña `LouDemo2026!`. Se crean en el primer inicio con `LOUARAYA_DEMO_PASSWORD` configurada. Puedes definir una contraseña diferente en el entorno antes de iniciar por primera vez. Para un despliegue real, la configuración base deja esta variable vacía. Mantén credenciales y Java KeyStores fuera del repositorio.
 
-Para detener los servicios, identifica los dos procesos Java que imprime el script y ejecuta `Stop-Process -Id ID_IDENTIDAD,ID_TALLER`. Para detener PostgreSQL conservando los datos ejecuta `docker compose --project-directory backend stop`.
+Para detener los servicios, identifica los cuatro procesos Java que imprime el script y ejecuta `Stop-Process -Id ID_IDENTIDAD,ID_TALLER,ID_FERIAS,ID_PRONOSTICO`. Para detener PostgreSQL conservando los datos ejecuta `docker compose --project-directory backend stop`.
 
 ## Compilar y arrancar por separado
 
@@ -33,7 +35,7 @@ Set-Location backend
 .\mvnw.cmd -B -ntp package
 ```
 
-Configura `LOUARAYA_DB_PASSWORD` en cada terminal e inicia `java -jar identity/target/identity-1.0.0.jar` y `java -jar taller/target/taller-1.0.0.jar`. Ambos usan la base de Compose por defecto. Los puertos se cambian con `LOUARAYA_IDENTITY_PORT` y `LOUARAYA_TALLER_PORT`. Configura `LOUARAYA_IDENTITY_URL` en Taller si cambias la URL de Identidad. `LOUARAYA_IDENTITY_DB_URL`, `LOUARAYA_TALLER_DB_URL` y `LOUARAYA_DB_USER` permiten usar otra instancia de PostgreSQL, con los esquemas indicados. Fuera de la máquina de desarrollo, usa HTTPS para las conexiones que transportan credenciales y sesiones.
+Para arrancar manualmente, configura `LOUARAYA_DB_PASSWORD` en las terminales de Identidad, Taller y Ferias. Ejecuta `java -jar identity/target/identity-1.0.0.jar`, `java -jar ferias/target/ferias-1.0.0.jar`, `java -jar pronostico/target/pronostico-1.0.0.jar` y `java -jar taller/target/taller-1.0.0.jar`. Los puertos se configuran con `LOUARAYA_IDENTITY_PORT`, `LOUARAYA_TALLER_PORT`, `LOUARAYA_FERIAS_PORT` y `LOUARAYA_PRONOSTICO_PORT`. Si cambias los puertos internos, actualiza `LOUARAYA_IDENTITY_URL`, `LOUARAYA_FERIAS_URL` o `LOUARAYA_PRONOSTICO_URL` en Taller. Para usar otra instancia PostgreSQL, configura `LOUARAYA_IDENTITY_DB_URL`, `LOUARAYA_TALLER_DB_URL`, `LOUARAYA_FERIAS_DB_URL` y `LOUARAYA_DB_USER`.
 
 ## API
 
@@ -42,6 +44,8 @@ Las operaciones autenticadas usan `Authorization: Bearer <token>`. El login y re
 | Servicio | Operaciones |
 | --- | --- |
 | Identidad | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /profiles/me`, `PATCH /profiles/me` |
+| Ferias | `GET /fairs` devuelve la agenda con fechas y coordenadas. |
+| Pronóstico | `GET /v1/forecast` consulta temperatura y probabilidad de lluvia para la fecha y las coordenadas solicitadas. |
 | Catálogo | `GET /products`, `GET /products/{id}`, `POST /products`, `PATCH /products/{id}`, `DELETE /products/{id}` |
 | Solicitudes | `GET /requests`, `GET /requests/{id}`, `POST /requests`, `PATCH /requests/{id}/status`, `PATCH /requests/{id}/agreement`, `POST /requests/{id}/cancel`, `POST /requests/dismiss` |
 | Bodega | `GET /stock-movements`, `POST /products/{id}/stock-movements` |
@@ -50,6 +54,8 @@ Las operaciones autenticadas usan `Authorization: Bearer <token>`. El login y re
 | Avisos push optativos | `PUT /push/devices/{installationId}` y `DELETE /push/devices/{installationId}` |
 
 El catálogo público muestra piezas activas. La baja desde el taller archiva la pieza para conservar solicitudes e historial. El cuerpo de creación de solicitud incluye `productId`, `intention`, `displayedPrice`, `quantity` e `idempotencyKey`. La cotización acepta `details` con medidas, material, colores, tipo de evento y fecha. El servidor confirma el precio vigente antes de calcular el total. Una entrada o salida de stock manual incluye `quantity`, `type`, `note` e `idempotencyKey`. El servidor comprueba saldo y permisos. Los avisos compartidos se consultan en `/snapshot`.
+
+El estado de salud de Taller incluye a Ferias y Pronóstico. Android bloquea el acceso con «Error en el servidor, intente más tarde» si falla uno de los cuatro servicios. Si el proveedor externo deja de responder, la app señala que el pronóstico no está disponible y conserva el acceso a la agenda y al catálogo. [API oficial de Open-Meteo](https://open-meteo.com/en/docs).
 
 ## Activar avisos de campaña en el emulador
 

@@ -11,8 +11,10 @@ class UpdateAvatarPhotoUseCase(private val local: LocalUseCases, private val sto
         return withContext(NonCancellable) {
             val old = try { local.setAvatarPhoto(userId, reference) }
             catch (failure: Throwable) { runCatching { storage.delete(reference) }; throw failure }
-            if (old != null && old != reference) runCatching { storage.delete(old) }
-            reference
+            val saved = if (storage.serverBacked) local.profile()?.avatarImageReference ?: reference else reference
+            if (old != null && old != saved) runCatching { storage.delete(old) }
+            if (saved != reference) runCatching { storage.delete(reference) }
+            saved
         }
     }
 }

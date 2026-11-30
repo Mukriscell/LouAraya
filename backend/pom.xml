@@ -20,5 +20,7 @@
         <module>common</module>
         <module>identity</module>
         <module>taller</module>
+        <module>ferias</module>
+        <module>pronostico</module>
     </modules>
 </project>

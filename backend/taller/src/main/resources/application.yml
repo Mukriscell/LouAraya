@@ -19,5 +19,7 @@ management:
         include: health
 louaraya:
   identity-url: ${LOUARAYA_IDENTITY_URL:http://127.0.0.1:8081}
+  ferias-url: ${LOUARAYA_FERIAS_URL:http://127.0.0.1:8083}
+  pronostico-url: ${LOUARAYA_PRONOSTICO_URL:http://127.0.0.1:8084}
   push-origin: ${LOUARAYA_PUSH_ORIGIN:}
   push-transport: ${LOUARAYA_PUSH_TRANSPORT:}

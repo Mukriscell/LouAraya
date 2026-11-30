@@ -1,6 +1,7 @@
 package cl.duoc.louaraya.taller;
 
 import cl.duoc.louaraya.common.ApiFailure;
+import cl.duoc.louaraya.common.FairEvent;
 import cl.duoc.louaraya.common.Profile;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -16,7 +17,9 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.util.List;
 import java.util.Map;
+import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -41,6 +44,8 @@ class TallerIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @MockitoBean IdentityClient identities;
+    @MockitoBean FeriasClient ferias;
+    @MockitoBean PronosticoClient pronostico;
     @MockitoBean PushBroker push;
 
     @BeforeEach
@@ -49,6 +54,29 @@ class TallerIntegrationTest {
         when(identities.requireProfile(OTHER)).thenReturn(profile(3, Profile.Role.CLIENT, null));
         when(identities.requireProfile(ADMIN)).thenReturn(profile(2, Profile.Role.ADMIN, null));
         when(identities.requireProfile(null)).thenThrow(ApiFailure.unauthorized());
+    }
+
+    @Test
+    void snapshotIncludesTheFeriasAgendaAndReportsItsOutage() throws Exception {
+        when(ferias.events()).thenReturn(List.of(new FairEvent(4, "Feria desde el servicio",
+                "2026-12-12", "Santiago", -33.4, -70.6)));
+        mvc.perform(get("/snapshot").header("Authorization", CLIENT))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.events[0].name").value("Feria desde el servicio"));
+
+        when(ferias.events()).thenThrow(new ApiFailure(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
+                "La agenda de ferias no está disponible."));
+        mvc.perform(get("/snapshot").header("Authorization", CLIENT))
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void routesTheDateAndCoordinatesToPronostico() throws Exception {
+        LocalDate day = LocalDate.of(2026, 11, 26);
+        when(pronostico.daily(-33.4, -70.6, day, day))
+                .thenReturn(json.readTree("{\"daily\":{\"temperature_2m_min\":[14.2]}}"));
+        mvc.perform(get("/v1/forecast").param("latitude", "-33.4").param("longitude", "-70.6")
+                        .param("start_date", day.toString()).param("end_date", day.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.daily.temperature_2m_min[0]").value(14.2));
     }
 
     @Test

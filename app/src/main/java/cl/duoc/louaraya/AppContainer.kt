@@ -21,6 +21,8 @@ import cl.duoc.louaraya.data.local.migration.MIGRATION_1_2
 import cl.duoc.louaraya.data.local.migration.MIGRATION_2_3
 import cl.duoc.louaraya.data.local.migration.MIGRATION_3_4
 import cl.duoc.louaraya.data.image.LocalProductImageStorage
+import cl.duoc.louaraya.data.image.ServerImageStorage
+import cl.duoc.louaraya.data.weather.OpenMeteoForecastSource
 import cl.duoc.louaraya.domain.image.ProductImageStorage
 import cl.duoc.louaraya.domain.image.QrImageDecoder
 import cl.duoc.louaraya.data.image.MlKitQrImageDecoder
@@ -59,6 +61,11 @@ class AppContainer(context: Context) {
     private val connectedScope = if (identityUrl.isNotBlank() && tallerUrl.isNotBlank()) {
         connectionDigest("$identityUrl\n$tallerUrl").take(24)
     } else null
+    internal val requiresBackend get() = connectedScope != null
+    internal suspend fun backendAvailable(): Boolean = connectedRepository?.backendAvailable() ?: !requiresBackend
+    internal val fairForecastSource by lazy {
+        if (requiresBackend) OpenMeteoForecastSource.forAddress(tallerUrl) else OpenMeteoForecastSource.publicApi
+    }
 
     private val database: LouArayaDatabase by lazy {
         Room.databaseBuilder(
@@ -89,7 +96,9 @@ class AppContainer(context: Context) {
             roomRepository, retrofit(identityUrl).create(IdentityApi::class.java),
             retrofit(tallerUrl).create(WorkshopApi::class.java), AndroidConnectedStorage(appContext, scope, gson), gson,
             forgetPushDevice = { userId -> campaignPush?.disconnect(userId) },
-            campaignPreferencesChanged = { profile -> campaignPush?.profileSaved(profile) }
+            campaignPreferencesChanged = { profile -> campaignPush?.profileSaved(profile) },
+            readProductUpload = { productStaging.loadFromReference(it, 1600) },
+            readAvatarUpload = { avatarStaging.loadFromReference(it, 640) }
         )
     }
     internal val campaignPush: CampaignPush? by lazy {
@@ -121,12 +130,14 @@ class AppContainer(context: Context) {
         GetProductByIdUseCase(productRepository)
     }
 
-    val productImageStorage: ProductImageStorage by lazy {
-        LocalProductImageStorage(context.applicationContext)
-    }
+    private val productStaging by lazy { LocalProductImageStorage(appContext) }
+    private val avatarStaging by lazy { LocalProductImageStorage(appContext, "avatar-images", "avatar-captures", 640) }
 
+    val productImageStorage: ProductImageStorage by lazy {
+        connectedRepository?.let { ServerImageStorage(productStaging, it::downloadProductPhoto) } ?: productStaging
+    }
     val avatarImageStorage: ProductImageStorage by lazy {
-        LocalProductImageStorage(context.applicationContext, "avatar-images", "avatar-captures", 640)
+        connectedRepository?.let { ServerImageStorage(avatarStaging, it::downloadAvatarPhoto) } ?: avatarStaging
     }
 
     val updateProductImageUseCase: UpdateProductImageUseCase by lazy {
