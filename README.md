@@ -143,7 +143,7 @@ Pasaron **247 pruebas unitarias de Android** ejecutadas en **JUnit Platform** (J
 
 ![JUnit Platform: 247 pruebas aprobadas. JaCoCo: 81 % de cobertura de líneas (81,17 %).](docs/evidencias/cobertura-android-lineas.png)
 
-Consulta un [ejemplo de prueba JUnit 4](app/src/test/java/cl/duoc/louaraya/data/weather/OpenMeteoForecastSourceTest.kt) y la [captura original de JaCoCo](docs/evidencias/cobertura-android.png). El resultado de las pruebas se guarda en `app/build/reports/tests/testDebugUnitTest/index.html`.
+Consulta un [ejemplo de prueba JUnit 4](app/src/test/java/cl/duoc/louaraya/data/weather/OpenMeteoForecastSourceTest.kt). El resultado de las pruebas se guarda en `app/build/reports/tests/testDebugUnitTest/index.html`.
 
 Para reproducir la medición desde la raíz del proyecto en PowerShell, ejecuta el siguiente comando, que corre las pruebas unitarias y verifica el umbral del 80 % de cobertura de líneas.
 
