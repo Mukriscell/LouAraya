@@ -139,11 +139,11 @@ La última orden requiere un teléfono o emulador de prueba y puede crear cuenta
 
 ### Cobertura de las pruebas unitarias Android
 
-Las **247 pruebas unitarias** pasaron. JaCoCo registró **1.651 de 2.034 líneas cubiertas (81,17 %)** en la lógica Android evaluada para el Control 3.
+Pasaron **247 pruebas unitarias de Android** ejecutadas en **JUnit Platform** (JUnit 4 mediante Vintage y Kotest). JaCoCo midió **81 % de cobertura de líneas** en la lógica evaluada: 81,17 %, equivalente a 1.651 de 2.034 líneas.
 
-![JaCoCo: 81,17 % de cobertura de líneas, 1.651 de 2.034 líneas cubiertas](docs/evidencias/cobertura-android-lineas.png)
+![JUnit Platform: 247 pruebas aprobadas. JaCoCo: 81 % de cobertura de líneas (81,17 %).](docs/evidencias/cobertura-android-lineas.png)
 
-En la [captura original del informe JaCoCo](docs/evidencias/cobertura-android.png), la fila **Total** registra 383 líneas sin cubrir de 2.034. La columna **Cov.** junto a **Missed Instructions** muestra el porcentaje de instrucciones cubiertas.
+Consulta un [ejemplo de prueba JUnit 4](app/src/test/java/cl/duoc/louaraya/data/weather/OpenMeteoForecastSourceTest.kt) y la [captura original de JaCoCo](docs/evidencias/cobertura-android.png). El resultado de las pruebas se guarda en `app/build/reports/tests/testDebugUnitTest/index.html`.
 
 Para reproducir la medición desde la raíz del proyecto en PowerShell, ejecuta el siguiente comando, que corre las pruebas unitarias y verifica el umbral del 80 % de cobertura de líneas.
 
