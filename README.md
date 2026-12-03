@@ -139,9 +139,11 @@ La última orden requiere un teléfono o emulador de prueba y puede crear cuenta
 
 ### Cobertura de las pruebas unitarias Android
 
-Las **247 pruebas unitarias** pasaron y cubrieron **1.651 de 2.034 líneas (81,17 %)** de la lógica Android medida para el Control 3. En la fila **Total**, JaCoCo muestra 383 líneas sin cubrir en la columna **Missed** junto a **Lines**. El 78 % de la columna **Cov.** junto a **Missed Instructions** corresponde a la cobertura de instrucciones.
+Las **247 pruebas unitarias** pasaron. JaCoCo registró **1.651 de 2.034 líneas cubiertas (81,17 %)** en la lógica Android evaluada para el Control 3.
 
-![Informe JaCoCo con la fila Total y las columnas de líneas omitidas y totales](docs/evidencias/cobertura-android.png)
+![JaCoCo: 81,17 % de cobertura de líneas, 1.651 de 2.034 líneas cubiertas](docs/evidencias/cobertura-android-lineas.png)
+
+En la [captura original del informe JaCoCo](docs/evidencias/cobertura-android.png), la fila **Total** registra 383 líneas sin cubrir de 2.034. La columna **Cov.** junto a **Missed Instructions** muestra el porcentaje de instrucciones cubiertas.
 
 Para reproducir la medición desde la raíz del proyecto en PowerShell, ejecuta el siguiente comando, que corre las pruebas unitarias y verifica el umbral del 80 % de cobertura de líneas.
 
