@@ -26,7 +26,13 @@ El tablero privado reúne las tareas de implementación, las pruebas y los pasos
 - Bandeja de avisos por usuario y entrega opcional de campañas en segundo plano mediante ntfy.
 - Transiciones de navegación, entradas escalonadas del catálogo, respuesta al pulsar botones, favoritos animados y cambios de saldo en bodega.
 
-La configuración local guarda los datos de negocio en el dispositivo. La configuración conectada del Control 3 sincroniza el catálogo y las operaciones del taller entre sesiones. La app registra solicitudes comerciales y genera avisos para el perfil activo.
+La configuración local guarda los datos en el dispositivo. En el modo conectado del Control 3, el servidor comparte el catálogo, el stock y las solicitudes entre las cuentas autorizadas. Si el backend deja de responder, la app muestra «Error en el servidor, intente más tarde» y permite volver a comprobar la conexión con «Reintentar».
+
+## APK firmado en funcionamiento
+
+Pantalla de inicio de LouAraya 1.2, capturada en un emulador Android con el APK release firmado y el backend activo.
+
+<img src="docs/evidencias/louaraya-apk-inicio.png" width="320" alt="LouAraya abierta en Android, con el Tapiz Aurora y accesos al catálogo, al lector QR y al mapa de ferias">
 
 ## Tecnologías y estructura
 
@@ -41,7 +47,7 @@ La aplicación utiliza MVVM con repositorios y casos de uso:
 - app/src/test: pruebas JVM y recorridos con Robolectric.
 - app/src/androidTest: pruebas en dispositivo o emulador.
 
-Room conserva perfiles, sesión, catálogo, favoritos, solicitudes, campañas, avisos, recorridos y movimientos de bodega. Las fotografías se guardan en archivos privados. La base de datos está en la versión 10 e incluye las migraciones desde la versión 1.
+En el modo local, Room conserva perfiles, sesión, catálogo, favoritos, solicitudes, campañas, avisos, recorridos y movimientos de bodega. Las fotografías de ese modo se guardan en archivos privados. En el modo conectado, Identidad guarda las fotos de perfil y Taller las fotos de producto en PostgreSQL. La base Room está en la versión 10 e incluye las migraciones desde la versión 1.
 
 ## Abrir y ejecutar
 
@@ -104,11 +110,11 @@ Etiquetas de ejemplo para los productos precargados:
 
 Para colecciones se usa louaraya://collection/ID, con el identificador de una colección existente. El lector acepta imágenes de hasta 20 MB y permite reintentar o escribir el código manualmente.
 
-El mapa no requiere clave de API ni facturación. Los mosaicos nuevos necesitan Internet; el listado de ferias ficticias permanece disponible localmente. La app no solicita ubicación para consultar eventos. “Cómo llegar” abre una aplicación o página externa de mapas.
+El mapa no requiere clave de API ni facturación. Los mosaicos nuevos necesitan Internet. En el modo local se muestran ferias de ejemplo y, en el modo conectado, la agenda proviene del microservicio Ferias. La app no solicita ubicación para consultar eventos. “Cómo llegar” abre una aplicación o página externa de mapas.
 
 ## Desarrollo del Control 3
 
-La app admite una configuración conectada a dos servicios Spring Boot. Los datos comerciales compartidos se guardan en PostgreSQL. La instalación conectada usa una base Room y una caché separadas de la instalación local. Consulta [cómo arrancar los servicios, compilar para el emulador y generar el APK firmado](docs/CONTROL_3_DESARROLLO.md).
+La versión conectada usa cuatro microservicios Spring Boot: Identidad, Taller, Ferias y Pronóstico. Android usa Retrofit para llamar a Identidad y Taller. Taller consulta a Ferias y Pronóstico y valida los permisos con Identidad. Los datos comerciales compartidos se guardan en PostgreSQL. La instalación conectada usa una base Room y una caché separadas de la instalación local. Consulta [cómo arrancar los servicios, compilar para el emulador y generar el APK firmado](docs/CONTROL_3_DESARROLLO.md).
 
 Con Docker Desktop iniciado, estos comandos levantan el backend con avisos de campaña y compilan la app conectada. Ejecútalos desde la raíz.
 
@@ -123,7 +129,9 @@ pwsh -File backend/start-local.ps1 -WithPush
 | --- | --- |
 | Identidad (`8081`) | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET/PATCH /profiles/me` |
 | Taller (`8082`) | `GET /snapshot`, CRUD `/products`, alta y edición de `/collections` y `/campaigns`, `/requests`, `/products/{id}/stock-movements`, `/favorites`, `/notices` y `/push/devices/{installationId}` |
-| Open-Meteo | `GET https://api.open-meteo.com/v1/forecast`, con coordenadas de la feria, fecha y variables diarias de temperatura y precipitación |
+| Ferias (`8083`) | `GET /fairs`, consultado por Taller para incluir la agenda en `/snapshot` |
+| Pronóstico (`8084`) | `GET /v1/forecast`, consultado por Taller con la fecha y las coordenadas de la feria |
+| Open-Meteo (API externa) | `GET /v1/forecast` para obtener temperaturas y probabilidad de lluvia. En modo conectado lo consulta Pronóstico. |
 
 El [contrato completo del backend](backend/README.md#api) documenta los métodos, los campos y la autenticación de cada servicio. La prueba del APK firmado requiere el backend local y el puente HTTPS del emulador descritos en la guía.
 
