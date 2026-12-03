@@ -137,6 +137,20 @@ El [contrato completo del backend](backend/README.md#api) documenta los métodos
 
 La última orden requiere un teléfono o emulador de prueba y puede crear cuentas, fotografías y solicitudes ficticias en esa instalación. Los reportes se generan en `app/build/reports/`. Consulta los [resultados del Control 3](docs/CONTROL_3_DESARROLLO.md#evidencia-para-la-pauta-del-encargo).
 
+### Cobertura de las pruebas unitarias Android
+
+Las **247 pruebas unitarias** pasaron y cubrieron **1.651 de 2.034 líneas (81,17 %)** de la lógica Android medida para el Control 3. En la fila **Total**, JaCoCo muestra 383 líneas sin cubrir en la columna **Missed** junto a **Lines**. El 78 % de la columna **Cov.** junto a **Missed Instructions** corresponde a la cobertura de instrucciones.
+
+![Informe JaCoCo con la fila Total y las columnas de líneas omitidas y totales](docs/evidencias/cobertura-android.png)
+
+Para reproducir la medición desde la raíz del proyecto en PowerShell, ejecuta el siguiente comando, que corre las pruebas unitarias y verifica el umbral del 80 % de cobertura de líneas.
+
+```powershell
+.\gradlew.bat :app:verifyControl3LogicCoverage '-PlouArayaCoverage=true'
+```
+
+Abre `app/build/reports/jacoco/reportControl3LogicCoverage/html/index.html` para ver el informe.
+
 ## Documentación
 
 - [Caso del proyecto](<documentacion/037 SEC005D_Formato_de_Caso_Lou_Araya.pdf>).
