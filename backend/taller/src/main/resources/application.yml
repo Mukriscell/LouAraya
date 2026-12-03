@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: louaraya-taller
+  cloud:
+    loadbalancer:
+      cache:
+        enabled: false
   datasource:
     url: ${LOUARAYA_TALLER_DB_URL:jdbc:postgresql://127.0.0.1:${LOUARAYA_DB_PORT:54329}/louaraya?currentSchema=taller}
     username: ${LOUARAYA_DB_USER:louaraya}
@@ -18,8 +22,14 @@ management:
       exposure:
         include: health
 louaraya:
-  identity-url: ${LOUARAYA_IDENTITY_URL:http://127.0.0.1:8081}
-  ferias-url: ${LOUARAYA_FERIAS_URL:http://127.0.0.1:8083}
-  pronostico-url: ${LOUARAYA_PRONOSTICO_URL:http://127.0.0.1:8084}
   push-origin: ${LOUARAYA_PUSH_ORIGIN:}
   push-transport: ${LOUARAYA_PUSH_TRANSPORT:}
+eureka:
+  client:
+    service-url:
+      defaultZone: ${LOUARAYA_EUREKA_URL:http://127.0.0.1:8761/eureka/}
+    registry-fetch-interval-seconds: 5
+    initial-instance-info-replication-interval-seconds: 2
+  instance:
+    hostname: localhost
+    prefer-ip-address: ${LOUARAYA_EUREKA_USE_IP:false}

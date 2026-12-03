@@ -15,12 +15,26 @@
     <packaging>pom</packaging>
     <properties>
         <java.version>17</java.version>
+        <spring-cloud.version>2025.0.3</spring-cloud.version>
     </properties>
     <modules>
         <module>common</module>
+        <module>discovery</module>
+        <module>gateway</module>
         <module>identity</module>
         <module>taller</module>
         <module>ferias</module>
         <module>pronostico</module>
     </modules>
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 </project>

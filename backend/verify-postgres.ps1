@@ -48,7 +48,7 @@ function Start-VerificationTaller {
     $javaArgs = '-Xms24m -Xmx224m -XX:MaxMetaspaceSize=160m -XX:ActiveProcessorCount=2 -jar "' + $jar + '"' +
         " --server.address=127.0.0.1 --server.port=$VerificationPort" +
         " --spring.datasource.url=jdbc:postgresql://127.0.0.1:$dbPort/${database}?currentSchema=taller" +
-        " --louaraya.identity-url=$identity"
+        ' --eureka.client.register-with-eureka=false'
     $attempt = [guid]::NewGuid().ToString('N').Substring(0, 8)
     $start = @{
         FilePath = $java

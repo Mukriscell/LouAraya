@@ -11,3 +11,12 @@ management:
     web:
       exposure:
         include: health
+eureka:
+  client:
+    service-url:
+      defaultZone: ${LOUARAYA_EUREKA_URL:http://127.0.0.1:8761/eureka/}
+    registry-fetch-interval-seconds: 5
+    initial-instance-info-replication-interval-seconds: 2
+  instance:
+    hostname: localhost
+    prefer-ip-address: ${LOUARAYA_EUREKA_USE_IP:false}

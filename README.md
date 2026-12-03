@@ -114,16 +114,18 @@ El mapa no requiere clave de API ni facturación. Los mosaicos nuevos necesitan 
 
 ## Desarrollo del Control 3
 
-La versión conectada usa cuatro microservicios Spring Boot: Identidad, Taller, Ferias y Pronóstico. Android usa Retrofit para llamar a Identidad y Taller. Taller consulta a Ferias y Pronóstico y valida los permisos con Identidad. Los datos comerciales compartidos se guardan en PostgreSQL. La instalación conectada usa una base Room y una caché separadas de la instalación local. Consulta [cómo arrancar los servicios, compilar para el emulador y generar el APK firmado](docs/CONTROL_3_DESARROLLO.md).
+La versión conectada usa cuatro microservicios Spring Boot: Identidad, Taller, Ferias y Pronóstico. Android usa Retrofit para entrar por **Spring Cloud Gateway**. Gateway localiza Identidad y Taller en **Netflix Eureka**. Taller consulta a Identidad, Ferias y Pronóstico por sus nombres registrados en Eureka. Los datos comerciales compartidos se guardan en PostgreSQL. La instalación conectada usa una base Room y una caché separadas de la instalación local. Consulta [cómo arrancar los servicios, compilar para el emulador y generar el APK firmado](docs/CONTROL_3_DESARROLLO.md).
 
 Con Docker Desktop iniciado, estos comandos levantan el backend con avisos de campaña y compilan la app conectada. Ejecútalos desde la raíz.
 
 ```powershell
 pwsh -File backend/start-local.ps1 -WithPush
 .\gradlew.bat :app:assembleDebug `
-  '-PlouArayaIdentityUrl=http://10.0.2.2:8081/' `
-  '-PlouArayaTallerUrl=http://10.0.2.2:8082/'
+  '-PlouArayaIdentityUrl=http://10.0.2.2:8080/identity/' `
+  '-PlouArayaTallerUrl=http://10.0.2.2:8080/taller/'
 ```
+
+Para mostrar el registro abre [el panel de Eureka](http://127.0.0.1:8761/) con el backend encendido. Deben aparecer Identidad, Taller, Ferias y Pronóstico. El Gateway escucha en el puerto `8080`. La [guía del backend](backend/README.md#verificar-eureka-y-el-api-gateway) incluye una comprobación que inicia sesión y consulta la agenda y el pronóstico a través del Gateway.
 
 | Servicio | Endpoints utilizados |
 | --- | --- |

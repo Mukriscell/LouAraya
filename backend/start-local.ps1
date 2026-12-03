@@ -22,16 +22,26 @@ $identityPort = if ($env:LOUARAYA_IDENTITY_PORT) { [int]$env:LOUARAYA_IDENTITY_P
 $tallerPort = if ($env:LOUARAYA_TALLER_PORT) { [int]$env:LOUARAYA_TALLER_PORT } else { 8082 }
 $feriasPort = if ($env:LOUARAYA_FERIAS_PORT) { [int]$env:LOUARAYA_FERIAS_PORT } else { 8083 }
 $pronosticoPort = if ($env:LOUARAYA_PRONOSTICO_PORT) { [int]$env:LOUARAYA_PRONOSTICO_PORT } else { 8084 }
-$ports = @($identityPort, $tallerPort, $feriasPort, $pronosticoPort)
-if (@($ports | Sort-Object -Unique).Count -ne $ports.Count) { throw 'Los cuatro servicios deben usar puertos distintos.' }
+$discoveryPort = if ($env:LOUARAYA_EUREKA_PORT) { [int]$env:LOUARAYA_EUREKA_PORT } else { 8761 }
+$gatewayPort = if ($env:LOUARAYA_GATEWAY_PORT) { [int]$env:LOUARAYA_GATEWAY_PORT } else { 8080 }
+$services = [ordered]@{
+    discovery = $discoveryPort
+    identity = $identityPort
+    ferias = $feriasPort
+    pronostico = $pronosticoPort
+    taller = $tallerPort
+    gateway = $gatewayPort
+}
+$ports = @($services.Values)
+if (@($ports | Sort-Object -Unique).Count -ne $ports.Count) { throw 'Usa puertos distintos para los servicios, Eureka y el Gateway.' }
 foreach ($port in $ports) {
     if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) {
         throw "El puerto $port ya está ocupado. Configura otro o detén la instancia anterior."
     }
 }
-$env:LOUARAYA_IDENTITY_URL = "http://127.0.0.1:$identityPort"
-$env:LOUARAYA_FERIAS_URL = "http://127.0.0.1:$feriasPort"
-$env:LOUARAYA_PRONOSTICO_URL = "http://127.0.0.1:$pronosticoPort"
+$env:LOUARAYA_EUREKA_URL = "http://127.0.0.1:$discoveryPort/eureka/"
+$env:LOUARAYA_EUREKA_USE_IP = 'false'
+$env:LOUARAYA_GATEWAY_BIND = '127.0.0.1'
 
 function Assert-NativeSuccess([string]$task) {
     if ($LASTEXITCODE -ne 0) { throw "$task falló (código $LASTEXITCODE)." }
@@ -72,31 +82,36 @@ function Start-ServiceJar([string]$module, [int]$port) {
         -RedirectStandardError (Join-Path $backend "$module.err.log")
 }
 
-$started = [System.Collections.Generic.List[System.Diagnostics.Process]]::new()
-try {
-    $started.Add((Start-ServiceJar 'identity' $identityPort))
-    $started.Add((Start-ServiceJar 'taller' $tallerPort))
-    $started.Add((Start-ServiceJar 'ferias' $feriasPort))
-    $started.Add((Start-ServiceJar 'pronostico' $pronosticoPort))
-    for ($index = 0; $index -lt $ports.Count; $index++) {
-        $port = $ports[$index]
-        $service = $started[$index]
-        $healthy = $false
-        $deadline = [DateTime]::UtcNow.AddSeconds(60)
-        while (-not $healthy -and -not $service.HasExited -and [DateTime]::UtcNow -lt $deadline) {
-            try {
-                $health = Invoke-RestMethod "http://127.0.0.1:$port/actuator/health" -TimeoutSec 2
-                $healthy = $health.status -eq 'UP'
-            } catch {
-                Start-Sleep -Milliseconds 500
-            }
+function Wait-Healthy([string]$url, [Diagnostics.Process]$process) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(90)
+    while (-not $process.HasExited -and [DateTime]::UtcNow -lt $deadline) {
+        try {
+            if ((Invoke-RestMethod $url -TimeoutSec 3).status -eq 'UP') { return }
+        } catch {
         }
-        if (-not $healthy) { throw "El servicio en $port no inició. Revisa los archivos *.out.log y *.err.log." }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "El servicio en $url no respondió. Revisa los archivos *.out.log y *.err.log."
+}
+
+$started = [ordered]@{}
+try {
+    $started.discovery = Start-ServiceJar 'discovery' $discoveryPort
+    Wait-Healthy "http://127.0.0.1:$discoveryPort/actuator/health" $started.discovery
+    foreach ($name in $services.Keys | Where-Object { $_ -ne 'discovery' }) {
+        $started[$name] = Start-ServiceJar $name $services[$name]
+    }
+    foreach ($name in $services.Keys | Where-Object { $_ -ne 'discovery' }) {
+        Wait-Healthy "http://127.0.0.1:$($services[$name])/actuator/health" $started[$name]
+    }
+    foreach ($route in @('identity', 'taller')) {
+        Wait-Healthy "http://127.0.0.1:$gatewayPort/$route/actuator/health" $started.gateway
     }
 } catch {
-    $started | Where-Object { -not $_.HasExited } | Stop-Process
+    $started.Values | Where-Object { -not $_.HasExited } | Stop-Process
     throw
 }
 
-Write-Output "Identidad, Taller, Ferias y Pronóstico están activos en los puertos $identityPort, $tallerPort, $feriasPort y $pronosticoPort."
-Write-Output "Procesos Java: $($started.Id -join ', '). Los registros están en backend/*.log."
+Write-Output "Eureka: http://127.0.0.1:$discoveryPort/"
+Write-Output "API Gateway: http://127.0.0.1:$gatewayPort/"
+Write-Output "Procesos Java: $($started.Values.Id -join ', '). Los registros están en backend/*.log."

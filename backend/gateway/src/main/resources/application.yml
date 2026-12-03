@@ -1,0 +1,35 @@
+server:
+  address: ${LOUARAYA_GATEWAY_BIND:127.0.0.1}
+  port: ${LOUARAYA_GATEWAY_PORT:8080}
+spring:
+  application:
+    name: louaraya-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 1500
+            response-timeout: 12s
+          routes:
+            - id: identity
+              uri: lb://louaraya-identity
+              predicates:
+                - Path=/identity/**
+              filters:
+                - StripPrefix=1
+            - id: taller
+              uri: lb://louaraya-taller
+              predicates:
+                - Path=/taller/**
+              filters:
+                - StripPrefix=1
+    loadbalancer:
+      cache:
+        enabled: false
+eureka:
+  client:
+    register-with-eureka: false
+    registry-fetch-interval-seconds: 5
+    service-url:
+      defaultZone: ${LOUARAYA_EUREKA_URL:http://127.0.0.1:8761/eureka/}

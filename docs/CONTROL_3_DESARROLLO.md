@@ -1,15 +1,15 @@
 # Desarrollo de LouAraya para el Control 3
 
-La app principal usa Retrofit para comunicarse con Identidad y Taller cuando se configuran las dos URL. Identidad registra cuentas, verifica credenciales, administra sesiones y actualiza el perfil. Taller mantiene el catálogo, las colecciones, campañas, solicitudes, favoritos, avisos y bodega en PostgreSQL. La app conserva las pantallas Compose. El prototipo de Python queda disponible como variante de referencia.
+Cuando se configuran las dos rutas, Retrofit llama a Identidad y Taller a través del API Gateway. Eureka registra los cuatro microservicios y permite que el Gateway y Taller localicen sus dependencias. Identidad registra cuentas, verifica credenciales, administra sesiones y actualiza el perfil. Taller mantiene el catálogo, las colecciones, campañas, solicitudes, favoritos, avisos y bodega en PostgreSQL. La app conserva las pantallas Compose. El prototipo de Python queda disponible como variante de referencia.
 
 ## Iniciar los servicios y el emulador
 
-El backend tiene su propio Maven Wrapper. Desde la raíz, con Docker Desktop, PowerShell 7 y el JDK configurados, sigue el procedimiento de [backend/README.md](../backend/README.md). Los servicios locales escuchan en `127.0.0.1:8081` y `127.0.0.1:8082`. Inicia el emulador de Android Studio y ejecuta:
+El backend tiene su propio Maven Wrapper. Desde la raíz, con Docker Desktop, PowerShell 7 y el JDK configurados, sigue el procedimiento de [backend/README.md](../backend/README.md). El punto de entrada para la app es el Gateway en `127.0.0.1:8080`. Inicia el emulador de Android Studio y ejecuta:
 
 ```powershell
 .\gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest `
-  '-PlouArayaIdentityUrl=http://10.0.2.2:8081/' `
-  '-PlouArayaTallerUrl=http://10.0.2.2:8082/'
+  '-PlouArayaIdentityUrl=http://10.0.2.2:8080/identity/' `
+  '-PlouArayaTallerUrl=http://10.0.2.2:8080/taller/'
 adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s emulator-5554 shell am start -n cl.duoc.louaraya/.MainActivity
 ```
@@ -18,7 +18,7 @@ adb -s emulator-5554 shell am start -n cl.duoc.louaraya/.MainActivity
 
 Las cuentas `cliente.demo`, `cliente2.demo` y `admin.demo` se cargan cuando se habilitan los datos de demostración en el backend. Usa la contraseña ficticia que configures en el arranque. En el taller puedes crear, editar y dar de baja una pieza. El cliente puede generar una solicitud y consultar su estado. El saldo baja al entregar una compra o reserva, en la misma transacción que registra el movimiento de bodega.
 
-En **Inicio → Ver ferias**, selecciona una feria para consultar el pronóstico con Retrofit en `GET https://api.open-meteo.com/v1/forecast`. LouAraya muestra la fecha de la feria cuando está dentro del horizonte de la API. Para las ferias fuera del horizonte o sin fecha válida, muestra el pronóstico de hoy para la misma ubicación, con la fecha consultada. La ficha y las indicaciones siguen disponibles si falla Open-Meteo. [Documentación de Open‑Meteo](https://open-meteo.com/en/docs)
+En **Inicio → Ver ferias**, selecciona una feria para consultar el pronóstico con Retrofit en `GET /taller/v1/forecast` del Gateway. Taller llama al microservicio Pronóstico, que consulta Open-Meteo. LouAraya muestra la fecha de la feria cuando está dentro del horizonte de la API. Para las ferias fuera del horizonte o sin fecha válida, muestra el pronóstico de hoy para la misma ubicación, con la fecha consultada. La ficha y las indicaciones siguen disponibles si falla Open-Meteo. [Documentación de Open‑Meteo](https://open-meteo.com/en/docs)
 
 ### Avisos de campaña con la app cerrada
 
@@ -67,7 +67,7 @@ La variante firmada para el emulador usa el identificador `cl.duoc.louaraya.cont
 
 ### Instalar el APK evaluado en otro emulador
 
-Arranca Identidad y Taller en el PC del emulador como se indica arriba. Recibe por el canal privado los tres archivos TLS correspondientes a ese APK (`ca.pem`, `server.pem` y `server-key.pem`) y guárdalos en `output/control3/private/evaluacion-tls/`. Mantén el puente en ejecución e instala el APK firmado recibido.
+Arranca el backend completo, incluido Eureka y el Gateway, en el PC del emulador como se indica arriba. Recibe por el canal privado los tres archivos TLS correspondientes a ese APK (`ca.pem`, `server.pem` y `server-key.pem`) y guárdalos en `output/control3/private/evaluacion-tls/`. Mantén el puente en ejecución e instala el APK firmado recibido. El puente conserva los dos puertos del APK existente y reenvía ambos al Gateway.
 
 ```powershell
 python scripts/control3_emulator_tls.py --tls-directory output/control3/private/evaluacion-tls

@@ -11,6 +11,10 @@
     <artifactId>identity</artifactId>
     <dependencies>
         <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-netflix-eureka-client</artifactId>
+        </dependency>
+        <dependency>
             <groupId>cl.duoc.louaraya</groupId>
             <artifactId>common</artifactId>
             <version>${project.version}</version>

@@ -6,6 +6,8 @@ x-spring: &spring
 
 x-spring-env: &spring-env
   LOUARAYA_BIND: 0.0.0.0
+  LOUARAYA_EUREKA_URL: http://discovery:8761/eureka/
+  LOUARAYA_EUREKA_USE_IP: "true"
   LOUARAYA_DB_USER: louaraya
   LOUARAYA_DB_PASSWORD: ${LOUARAYA_DEMO_DB_PASSWORD:-louaraya-local-demo}
   LOUARAYA_DEMO_PASSWORD: "LouDemo2026!"
@@ -30,6 +32,8 @@ services:
       POSTGRES_DB: louaraya
       POSTGRES_USER: louaraya
       POSTGRES_PASSWORD: ${LOUARAYA_DEMO_DB_PASSWORD:-louaraya-local-demo}
+    ports:
+      - "127.0.0.1:${LOUARAYA_DB_PORT:-54329}:5432"
     volumes:
       - datos:/var/lib/postgresql/data
     healthcheck:
@@ -37,6 +41,17 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
+
+  discovery:
+    <<: *spring
+    environment:
+      LOUARAYA_BIND: 0.0.0.0
+      HEALTH_PORT: "8761"
+    ports:
+      - "127.0.0.1:${LOUARAYA_EUREKA_HOST_PORT:-8761}:8761"
+    volumes:
+      - ./jars/discovery-1.0.0.jar:/opt/louaraya/app.jar:ro
+    healthcheck: *spring-health
 
   identity:
     <<: *spring
@@ -48,6 +63,8 @@ services:
       - ./jars/identity-1.0.0.jar:/opt/louaraya/app.jar:ro
     depends_on:
       postgres:
+        condition: service_healthy
+      discovery:
         condition: service_healthy
     healthcheck: *spring-health
 
@@ -62,15 +79,20 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      discovery:
+        condition: service_healthy
     healthcheck: *spring-health
 
   pronostico:
     <<: *spring
     environment:
-      LOUARAYA_BIND: 0.0.0.0
+      <<: *spring-env
       HEALTH_PORT: "8084"
     volumes:
       - ./jars/pronostico-1.0.0.jar:/opt/louaraya/app.jar:ro
+    depends_on:
+      discovery:
+        condition: service_healthy
     healthcheck: *spring-health
 
   taller:
@@ -79,13 +101,12 @@ services:
       <<: *spring-env
       HEALTH_PORT: "8082"
       LOUARAYA_TALLER_DB_URL: "jdbc:postgresql://postgres:5432/louaraya?currentSchema=taller"
-      LOUARAYA_IDENTITY_URL: "http://identity:8081"
-      LOUARAYA_FERIAS_URL: "http://ferias:8083"
-      LOUARAYA_PRONOSTICO_URL: "http://pronostico:8084"
     volumes:
       - ./jars/taller-1.0.0.jar:/opt/louaraya/app.jar:ro
     depends_on:
       postgres:
+        condition: service_healthy
+      discovery:
         condition: service_healthy
       identity:
         condition: service_started
@@ -93,6 +114,25 @@ services:
         condition: service_started
       pronostico:
         condition: service_started
+    healthcheck: *spring-health
+
+  gateway:
+    <<: *spring
+    environment:
+      LOUARAYA_GATEWAY_BIND: 0.0.0.0
+      LOUARAYA_EUREKA_URL: http://discovery:8761/eureka/
+      HEALTH_PORT: "8080"
+    ports:
+      - "127.0.0.1:${LOUARAYA_GATEWAY_HOST_PORT:-8080}:8080"
+    volumes:
+      - ./jars/gateway-1.0.0.jar:/opt/louaraya/app.jar:ro
+    depends_on:
+      discovery:
+        condition: service_healthy
+      identity:
+        condition: service_healthy
+      taller:
+        condition: service_healthy
     healthcheck: *spring-health
 
   https:
@@ -105,7 +145,7 @@ services:
       - ./tls/server.pem:/etc/nginx/tls/server.pem:ro
       - ./tls/server-key.pem:/etc/nginx/tls/server-key.pem:ro
     depends_on:
-      taller:
+      gateway:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null --no-check-certificate https://127.0.0.1:8441/actuator/health && wget -q -O /dev/null --no-check-certificate https://127.0.0.1:8442/actuator/health"]

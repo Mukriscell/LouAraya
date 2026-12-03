@@ -1,6 +1,6 @@
 # Servicios de LouAraya
 
-El backend del Control 3 ejecuta cuatro aplicaciones Spring Boot. Identidad gestiona cuentas, sesiones y perfiles. Taller conserva el catálogo, las fotos de piezas, las solicitudes y la bodega. Ferias administra la agenda de eventos y sus ubicaciones. Pronóstico consulta Open-Meteo por fecha y coordenadas. Android usa Retrofit para consultar la agenda y el pronóstico a través de Taller.
+El backend del Control 3 tiene cuatro microservicios de negocio en Spring Boot y dos aplicaciones de infraestructura, Eureka y API Gateway. Identidad gestiona cuentas, sesiones y perfiles. Taller conserva el catálogo, las fotos de piezas, las solicitudes y la bodega. Ferias administra la agenda de eventos y sus ubicaciones. Pronóstico consulta Open-Meteo por fecha y coordenadas. Cada servicio se ejecuta en su propio proceso. Los cuatro se registran en **Netflix Eureka**. Android usa Retrofit para llamar a **Spring Cloud Gateway** por `/identity/` y `/taller/`. Gateway resuelve los destinos en Eureka. Taller consulta a Identidad, Ferias y Pronóstico por sus nombres de servicio mediante Spring Cloud LoadBalancer. Pronóstico consulta Open-Meteo directamente.
 
 Identidad, Taller y Ferias usan PostgreSQL 17 y Flyway con los esquemas `identity`, `taller` y `ferias`. Pronóstico obtiene los datos meteorológicos bajo demanda. La entrega de una solicitud confirma el estado, registra el movimiento y descuenta el stock en una transacción. Las escrituras de solicitudes y de bodega aceptan una clave de idempotencia por cuenta para resolver reintentos.
 
@@ -14,10 +14,12 @@ Desde la raíz del repositorio, ejecuta:
 pwsh -File .\backend\start-local.ps1
 ```
 
-El script crea una contraseña local de PostgreSQL en el archivo ignorado `backend/.env`, inicia el contenedor y compila los cuatro JAR. El script espera a que los servicios respondan. Usa `-SkipBuild` para reutilizar los JAR ya compilados del paquete.
+El script crea una contraseña local de PostgreSQL en el archivo ignorado `backend/.env`, inicia el contenedor y compila los seis JAR. El script espera a que los servicios respondan. Usa `-SkipBuild` para reutilizar los JAR ya compilados del paquete.
 
 | Servicio | Puerto local | Comprobación |
 | --- | --- | --- |
+| API Gateway | 8080 | `GET /identity/actuator/health` y `GET /taller/actuator/health` |
+| Eureka | 8761 | Panel en `/` y registro en `GET /eureka/apps` |
 | Identidad | 8081 | `GET /actuator/health` |
 | Taller | 8082 | `GET /actuator/health` y `GET /products` |
 | Ferias | 8083 | `GET /actuator/health` y `GET /fairs` |
@@ -26,7 +28,7 @@ El script crea una contraseña local de PostgreSQL en el archivo ignorado `backe
 
 Las cuentas ficticias del script son `cliente.demo`, `cliente2.demo` y `admin.demo`, con contraseña `LouDemo2026!`. Se crean en el primer inicio con `LOUARAYA_DEMO_PASSWORD` configurada. Puedes definir una contraseña diferente en el entorno antes de iniciar por primera vez. Para un despliegue real, la configuración base deja esta variable vacía. Mantén credenciales y Java KeyStores fuera del repositorio.
 
-Para detener los servicios, identifica los cuatro procesos Java que imprime el script y ejecuta `Stop-Process -Id ID_IDENTIDAD,ID_TALLER,ID_FERIAS,ID_PRONOSTICO`. Para detener PostgreSQL conservando los datos ejecuta `docker compose --project-directory backend stop`.
+Para detener los servicios, identifica los seis procesos Java que imprime el script y ejecuta `Stop-Process -Id ID_IDENTIDAD,ID_TALLER,ID_FERIAS,ID_PRONOSTICO`. Para detener PostgreSQL conservando los datos ejecuta `docker compose --project-directory backend stop`.
 
 ## Compilar y arrancar por separado
 
@@ -35,7 +37,19 @@ Set-Location backend
 .\mvnw.cmd -B -ntp package
 ```
 
-Para arrancar manualmente, configura `LOUARAYA_DB_PASSWORD` en las terminales de Identidad, Taller y Ferias. Ejecuta `java -jar identity/target/identity-1.0.0.jar`, `java -jar ferias/target/ferias-1.0.0.jar`, `java -jar pronostico/target/pronostico-1.0.0.jar` y `java -jar taller/target/taller-1.0.0.jar`. Los puertos se configuran con `LOUARAYA_IDENTITY_PORT`, `LOUARAYA_TALLER_PORT`, `LOUARAYA_FERIAS_PORT` y `LOUARAYA_PRONOSTICO_PORT`. Si cambias los puertos internos, actualiza `LOUARAYA_IDENTITY_URL`, `LOUARAYA_FERIAS_URL` o `LOUARAYA_PRONOSTICO_URL` en Taller. Para usar otra instancia PostgreSQL, configura `LOUARAYA_IDENTITY_DB_URL`, `LOUARAYA_TALLER_DB_URL`, `LOUARAYA_FERIAS_DB_URL` y `LOUARAYA_DB_USER`.
+Para arrancar manualmente, primero inicia `java -jar discovery/target/discovery-1.0.0.jar`. Configura `LOUARAYA_DB_PASSWORD` en las terminales de Identidad, Taller y Ferias. Ejecuta `java -jar identity/target/identity-1.0.0.jar`, `java -jar ferias/target/ferias-1.0.0.jar`, `java -jar pronostico/target/pronostico-1.0.0.jar` y `java -jar taller/target/taller-1.0.0.jar`. Los puertos se configuran con `LOUARAYA_IDENTITY_PORT`, `LOUARAYA_TALLER_PORT`, `LOUARAYA_FERIAS_PORT` y `LOUARAYA_PRONOSTICO_PORT`. Inicia también `java -jar gateway/target/gateway-1.0.0.jar`. Si cambias el puerto de Eureka con `LOUARAYA_EUREKA_PORT`, configura `LOUARAYA_EUREKA_URL` (por ejemplo, `http://127.0.0.1:8761/eureka/`) en Gateway y en los cuatro servicios. El Gateway admite `LOUARAYA_GATEWAY_PORT`. Para usar otra instancia PostgreSQL, configura `LOUARAYA_IDENTITY_DB_URL`, `LOUARAYA_TALLER_DB_URL`, `LOUARAYA_FERIAS_DB_URL` y `LOUARAYA_DB_USER`.
+
+## Verificar Eureka y el API Gateway
+
+Con el backend activo, abre [http://127.0.0.1:8761/](http://127.0.0.1:8761/) para ver las instancias registradas. Luego ejecuta desde la raíz:
+
+```powershell
+pwsh -File .\backend\verify-discovery.ps1
+```
+
+La comprobación consulta el registro, inicia sesión a través del Gateway y obtiene el catálogo, la agenda y el pronóstico. El último paso requiere acceso a Open-Meteo. Si cambiaste los puertos, indica las direcciones con `-EurekaUrl` y `-GatewayUrl`.
+
+Para el paquete de demostración en Docker, usa `scripts/phone-demo/compose.yaml` y su `proxy.conf`. Coloca en `jars/` los JAR recién compilados de discovery, gateway, identity, taller, ferias y pronostico y conserva los certificados de demostración en `tls/`. El puente HTTPS mantiene los puertos esperados por el APK firmado y pasa las llamadas al Gateway. Docker publica PostgreSQL en `127.0.0.1:54329` para pgAdmin.
 
 ## API
 

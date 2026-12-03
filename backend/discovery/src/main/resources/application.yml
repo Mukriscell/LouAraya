@@ -1,0 +1,10 @@
+server:
+  address: ${LOUARAYA_BIND:127.0.0.1}
+  port: ${LOUARAYA_EUREKA_PORT:8761}
+spring:
+  application:
+    name: louaraya-discovery
+eureka:
+  client:
+    register-with-eureka: false
+    fetch-registry: false

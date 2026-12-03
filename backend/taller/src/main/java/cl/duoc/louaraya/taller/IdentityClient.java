@@ -3,7 +3,7 @@ package cl.duoc.louaraya.taller;
 import cl.duoc.louaraya.common.ApiFailure;
 import cl.duoc.louaraya.common.Bearer;
 import cl.duoc.louaraya.common.Profile;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -18,11 +18,11 @@ import java.time.Duration;
 class IdentityClient {
     private final RestClient client;
 
-    IdentityClient(RestClient.Builder builder, @Value("${louaraya.identity-url}") String identityUrl) {
+    IdentityClient(@LoadBalanced RestClient.Builder builder) {
         var requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(2));
         requestFactory.setReadTimeout(Duration.ofSeconds(3));
-        this.client = builder.baseUrl(identityUrl).requestFactory(requestFactory).build();
+        this.client = builder.baseUrl("http://louaraya-identity").requestFactory(requestFactory).build();
     }
 
     Profile requireProfile(String authorization) {

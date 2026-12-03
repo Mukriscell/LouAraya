@@ -70,7 +70,7 @@ def prepare_certificates(openssl: str, tls_directory: Optional[Path] = None) -> 
     return tls
 
 
-def bridge_to(port: int):
+def bridge_to(port: int, prefix: str):
     class Bridge(BaseHTTPRequestHandler):
         def forward(self):
             try:
@@ -88,7 +88,7 @@ def bridge_to(port: int):
             headers = {key: value for key, value in self.headers.items() if key.lower() not in HOP_HEADERS}
             connection = http.client.HTTPConnection("127.0.0.1", port, timeout=12)
             try:
-                connection.request(self.command, self.path, body=payload, headers=headers)
+                connection.request(self.command, prefix + self.path, body=payload, headers=headers)
                 response = connection.getresponse()
                 body = response.read(MAX_BODY + 1)
                 if len(body) > MAX_BODY:
@@ -119,6 +119,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--openssl", default="openssl")
     parser.add_argument("--tls-directory", type=Path, help="directorio con ca.pem, server.pem y server-key.pem")
+    parser.add_argument("--gateway-port", type=int, default=8080)
     parser.add_argument("--prepare-only", action="store_true")
     args = parser.parse_args()
     try:
@@ -131,12 +132,12 @@ def main():
 
     bridges = []
     try:
-        for tls_port, local_port in ((8441, 8081), (8442, 8082)):
-            bridge = ThreadingHTTPServer(("127.0.0.1", tls_port), bridge_to(local_port))
+        for tls_port, prefix in ((8441, "/identity"), (8442, "/taller")):
+            bridge = ThreadingHTTPServer(("127.0.0.1", tls_port), bridge_to(args.gateway_port, prefix))
             bridge.socket = context.wrap_socket(bridge.socket, server_side=True)
             bridges.append(bridge)
             Thread(target=bridge.serve_forever, daemon=True).start()
-            print(f"Emulador https://10.0.2.2:{tls_port} -> servicio local {local_port}", flush=True)
+            print(f"Emulador https://10.0.2.2:{tls_port} -> Gateway {args.gateway_port}{prefix}", flush=True)
         Event().wait()
     finally:
         for bridge in bridges:

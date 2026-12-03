@@ -2,9 +2,9 @@ package cl.duoc.louaraya.taller;
 
 import cl.duoc.louaraya.common.ApiFailure;
 import com.fasterxml.jackson.databind.JsonNode;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
+import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -19,16 +19,16 @@ class PronosticoClient implements HealthIndicator {
     private final RestClient client;
     private final RestClient healthClient;
 
-    PronosticoClient(RestClient.Builder builder, @Value("${louaraya.pronostico-url}") String address) {
+    PronosticoClient(@LoadBalanced RestClient.Builder builder) {
         var requests = new SimpleClientHttpRequestFactory();
         requests.setConnectTimeout(Duration.ofMillis(700));
         requests.setReadTimeout(Duration.ofSeconds(7));
-        client = builder.clone().baseUrl(address).requestFactory(requests).build();
+        client = builder.clone().baseUrl("http://louaraya-pronostico").requestFactory(requests).build();
 
         var probes = new SimpleClientHttpRequestFactory();
         probes.setConnectTimeout(Duration.ofMillis(450));
         probes.setReadTimeout(Duration.ofMillis(650));
-        healthClient = builder.baseUrl(address).requestFactory(probes).build();
+        healthClient = builder.baseUrl("http://louaraya-pronostico").requestFactory(probes).build();
     }
 
     JsonNode daily(double latitude, double longitude, LocalDate start, LocalDate end) {

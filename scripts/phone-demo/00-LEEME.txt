@@ -47,6 +47,10 @@ Encender el backend
 
 Desde la carpeta principal, entra en 01_Backend y levanta los servicios.
 Espera a que el comando termine. Consulta docker compose ps para ver el estado.
+El backend inicia los cuatro microservicios, Eureka y API Gateway.
+Abre http://127.0.0.1:8761/ para comprobar el registro en Eureka y
+http://127.0.0.1:8080/taller/actuator/health para comprobar una ruta del Gateway.
+Para pgAdmin, PostgreSQL escucha en 127.0.0.1:54329 (base y usuario louaraya).
 
        cd .\01_Backend
        docker compose up -d --wait
@@ -75,7 +79,7 @@ Si el PC restringe los scripts, usa los comandos de adb anteriores.
 Apagar y encender durante la demostración
 
 1. Deja LouAraya abierta y el cable conectado. Desde 01_Backend, apaga los
-   cuatro servicios Spring Boot. PostgreSQL y el puente HTTPS se quedan
+   cuatro servicios Spring Boot. PostgreSQL, Eureka, el Gateway y el puente HTTPS se quedan
    encendidos, así puedes demostrar la caída sin tocar la conexión USB.
 
        docker compose stop identity taller ferias pronostico

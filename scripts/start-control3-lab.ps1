@@ -8,7 +8,7 @@ $backend = Join-Path $project 'backend'
 $private = Join-Path $project 'output/control3/private'
 $tls = Join-Path $private 'emulator-tls'
 $apk = Join-Path $package '02_APK/LouAraya Android.apk'
-$services = [ordered]@{ identity = 8081; taller = 8082; ferias = 8083; pronostico = 8084 }
+$services = [ordered]@{ discovery = 8761; identity = 8081; taller = 8082; ferias = 8083; pronostico = 8084; gateway = 8080 }
 
 function Wait-Until([scriptblock]$Check, [int]$Seconds, [string]$Failure) {
     $limit = [DateTime]::UtcNow.AddSeconds($Seconds)
@@ -141,10 +141,10 @@ try {
                 $listener = $listeners | Where-Object LocalPort -eq $service.Value | Select-Object -First 1
                 $owner = if ($listener) { Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)" }
                 if (!$owner -or $owner.CommandLine -notlike "*$($service.Key)-1.0.0.jar*" -or !(Get-Health $service.Value)) {
-                    throw 'Los puertos 8081–8084 tienen servicios incompletos o ajenos. Detén el arranque anterior de LouAraya o pide revisar los puertos al encargado.'
+                    throw 'Hay servicios incompletos o ajenos en los puertos de LouAraya. Detén el arranque anterior de LouAraya o pide revisar los puertos al encargado.'
                 }
             }
-            Write-Host 'Los cuatro servicios de LouAraya ya están activos.'
+            Write-Host 'Los cuatro microservicios, Eureka y el Gateway ya están activos.'
         } else {
             & $docker info --format '{{.ServerVersion}}' 2>$null | Out-Null
             if ($LASTEXITCODE -ne 0) {
@@ -166,7 +166,9 @@ try {
             $env:LOUARAYA_TALLER_PORT = '8082'
             $env:LOUARAYA_FERIAS_PORT = '8083'
             $env:LOUARAYA_PRONOSTICO_PORT = '8084'
-            Write-Host 'Arrancando PostgreSQL e iniciando Identidad, Taller, Ferias y Pronóstico…'
+            $env:LOUARAYA_EUREKA_PORT = '8761'
+            $env:LOUARAYA_GATEWAY_PORT = '8080'
+            Write-Host 'Arrancando PostgreSQL, Eureka, Gateway y los cuatro microservicios…'
             & (Join-Path $backend 'start-local.ps1') -SkipBuild
         }
 
