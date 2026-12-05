@@ -17,4 +17,4 @@ Una prueba corta para ensayar es `invalidFormShowsAllFourFieldErrorsWithoutCalli
 .\gradlew.bat :app:testDebugUnitTest --tests '*PasswordRecoveryTest'
 ```
 
-Para practicar una falla de conexión, detén el backend con `docker compose stop identity taller ferias pronostico` desde la carpeta que contiene `compose.yaml`. Abre o vuelve a mostrar la app y comprueba el mensaje. Ejecuta `docker compose up -d --wait` y pulsa **Reintentar**.
+Para practicar una falla de conexión con el paquete de demostración, entra en `01_Backend` y ejecuta `docker compose stop https identity taller ferias pronostico`. Abre o vuelve a mostrar la app y comprueba el mensaje. Ejecuta `docker compose up -d --wait --wait-timeout 300` y pulsa **Reintentar** si sigue visible.
