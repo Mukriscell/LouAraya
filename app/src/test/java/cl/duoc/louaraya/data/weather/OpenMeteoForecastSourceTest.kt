@@ -107,8 +107,8 @@ class OpenMeteoForecastSourceTest {
             json(request, "{}")
         }
         val gateway = api("https://gateway.example/", respond)
-        val public = api("https://api.open-meteo.com/", respond)
-        val forecast = OpenMeteoForecastSource(gateway, public) { now }
+        val externalApi = api("https://api.open-meteo.com/", respond)
+        val forecast = OpenMeteoForecastSource(gateway, externalApi) { now }
 
         forecast.load(event)
         forecast.load(event.copy(date = "2026-12-30"))
