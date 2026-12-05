@@ -50,6 +50,8 @@ Desde la raíz, ejecuta las pruebas unitarias Android con JUnit y genera el info
 .\gradlew.bat :app:verifyControl3LogicCoverage '-PlouArayaCoverage=true'
 ```
 
+La versión 1.3 registró 251 pruebas Android aprobadas y un 81,03 % de cobertura sobre 2.103 líneas de lógica, con 1.704 líneas cubiertas. El backend pasó 19 pruebas. [Resumen de cobertura EFT](evidencias/cobertura-android-eft.png).
+
 JUnit genera el informe en `app/build/reports/tests/testDebugUnitTest/index.html`. JaCoCo genera el informe de líneas en `app/build/reports/jacoco/reportControl3LogicCoverage/html/index.html`. Para ejecutar las pruebas de integración del backend, abre PowerShell en `backend` y ejecuta `.\mvnw.cmd -B -ntp verify`.
 
 El APK de evaluación se firma con el almacén privado `output/control3/private/louaraya-control3.jks`. `scripts/Build-Control3Release.ps1` lee el almacén y su configuración local, compila el release conectado y ejecuta `apksigner verify`. Conserva el almacén y sus credenciales en privado.

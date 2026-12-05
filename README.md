@@ -152,9 +152,9 @@ La última orden requiere un teléfono o emulador de prueba y puede crear cuenta
 
 ### Cobertura de las pruebas unitarias Android
 
-Pasaron **247 pruebas unitarias de Android** ejecutadas en **JUnit Platform** (JUnit 4 mediante Vintage y Kotest). JaCoCo midió **81 % de cobertura de líneas** en la lógica evaluada: 81,17 %, equivalente a 1.651 de 2.034 líneas.
+En la versión 1.3 para la EFT pasaron **251 pruebas Android** ejecutadas en **JUnit Platform** (JUnit 4 mediante Vintage y Kotest). JaCoCo midió **81,03 % de cobertura de líneas** en la lógica evaluada, equivalente a 1.704 de 2.103 líneas. Pasaron también las **19 pruebas del backend**.
 
-![JUnit Platform: 247 pruebas aprobadas. JaCoCo: 81 % de cobertura de líneas (81,17 %).](docs/evidencias/cobertura-android-lineas.png)
+![EFT LouAraya 1.3. JUnit Platform, 251 pruebas aprobadas. JaCoCo, 81,03 % de cobertura de líneas.](docs/evidencias/cobertura-android-eft.png)
 
 Consulta un [ejemplo de prueba JUnit 4](app/src/test/java/cl/duoc/louaraya/data/weather/OpenMeteoForecastSourceTest.kt). El resultado de las pruebas se guarda en `app/build/reports/tests/testDebugUnitTest/index.html`.
 
