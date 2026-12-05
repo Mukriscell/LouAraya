@@ -73,7 +73,7 @@ internal fun ProductEditorScreen(
         Intro(if (state.fieldErrors.isEmpty()) "Una pieza con tu sello" else "Antes de publicar", if (state.fieldErrors.isNotEmpty()) "Revisa los datos\nde tu pieza." else product?.name ?: "Un nuevo diseño.")
         if (product != null) {
             ProductImage(product.id, product.imageReference, storage, Modifier.fillMaxWidth().height(144.dp).clip(RoundedCornerShape(16.dp)), product.name)
-            DesignRow("Fotografía de la pieza", "Cámara o galería", "Editar fotografía", R.drawable.la_camera) { open("image/${product.id}") }
+            SecondaryAction("Cambiar fotografía") { open("image/${product.id}") }
             if (canManageStock) {
                 DesignRow("Bodega", "${product.stock} unidades", "Gestionar stock") { open("stock/${product.id}") }
             }
