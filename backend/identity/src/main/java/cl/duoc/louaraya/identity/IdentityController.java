@@ -3,6 +3,7 @@ package cl.duoc.louaraya.identity;
 import cl.duoc.louaraya.common.Profile;
 import cl.duoc.louaraya.common.JpegPhoto;
 import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -32,6 +33,18 @@ public class IdentityController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void logout(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         identity.logout(authorization);
+    }
+
+    @PostMapping("/auth/recovery-code")
+    ResponseEntity<IdentityService.RecoveryCode> recoveryCode(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(identity.generateRecoveryCode(authorization));
+    }
+
+    @PostMapping("/auth/reset-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void resetPassword(@RequestBody IdentityService.PasswordReset input) {
+        identity.resetPassword(input);
     }
 
     @GetMapping("/profiles/me")

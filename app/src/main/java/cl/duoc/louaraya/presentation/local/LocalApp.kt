@@ -106,7 +106,19 @@ private fun AuthNavigation(container: AppContainer, vm: LocalAppViewModel, state
                 enterTransition = { AtelierMotion.enter() }, exitTransition = { AtelierMotion.exit() },
                 popEnterTransition = { AtelierMotion.enter(back = true) }, popExitTransition = { AtelierMotion.exit(back = true) }) {
                 composable("welcome") { WelcomeScreen(openLogin, openRegistration, container.productImageStorage) }
-                composable("login") { LoginScreen(vm, openRegistration, container.productImageStorage) }
+                composable("login") {
+                    LoginScreen(
+                        vm, openRegistration, container.productImageStorage,
+                        recoverPassword = if (container.requiresBackend) {
+                            { nav.navigate("password-recovery") { launchSingleTop = true } }
+                        } else null
+                    )
+                }
+                composable("password-recovery") {
+                    val recovery = requireNotNull(container.passwordRecovery)
+                    val recoveryVm: PasswordRecoveryViewModel = viewModel(factory = PasswordRecoveryViewModel.factory(recovery))
+                    PasswordResetScreen(recoveryVm) { nav.popBackStack() }
+                }
                 composable("register") {
                     val photoVm: RegistrationPhotoViewModel = viewModel(factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
@@ -127,17 +139,23 @@ private fun AuthNavigation(container: AppContainer, vm: LocalAppViewModel, state
 private fun MemberNavigation(container: AppContainer, vm: LocalAppViewModel, state: LocalAppState, noticeRequest: Pair<Long, Long>?, consumeNotice: () -> Unit) {
     val snapshot = state.snapshot
     val actor = requireNotNull(snapshot.profile)
-    val admin = actor.role == UserRole.ADMIN
+    val role = actor.role
+    val admin = role == UserRole.ADMIN
+    val client = role == UserRole.CLIENT
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: "home"
     val quotationStepBack = remember { mutableStateMapOf<String, () -> Unit>() }
     val window = currentLouArayaWindowSizeClass()
     val imageStorage = container.productImageStorage
-    val tabs = if (admin) listOf("home" to "Taller", "products" to "Piezas", "campaigns" to "Campañas", "requests" to "Solicitudes")
-        else listOf("home" to "Inicio", "catalog" to "Piezas", "favorites" to "Guardados", "requests" to "Solicitudes")
-    val topRoute = route in tabs.map { it.first }
+    val tabs = when (role) {
+        UserRole.ADMIN -> listOf("home" to "Taller", "products" to "Piezas", "campaigns" to "Campañas", "requests" to "Solicitudes")
+        UserRole.CLIENT -> listOf("home" to "Inicio", "catalog" to "Piezas", "favorites" to "Guardados", "requests" to "Solicitudes")
+        UserRole.CATALOG_MANAGER -> listOf("home" to "Taller", "products" to "Piezas", "collections" to "Colecciones")
+        UserRole.STOCK_MANAGER -> listOf("home" to "Taller", "products" to "Bodega")
+    }
     val tabRoutes = tabs.map { it.first }.toSet()
+    val topRoute = route in tabRoutes
     fun navigateTopLevel(destination: String) {
         nav.navigate(destination) {
             popUpTo(nav.graph.findStartDestination().id) { saveState = true }
@@ -153,7 +171,7 @@ private fun MemberNavigation(container: AppContainer, vm: LocalAppViewModel, sta
         }
     }
     val title = when {
-        route == "home" -> if (admin) "Tu taller" else "LouAraya"
+        route == "home" -> if (client) "LouAraya" else "Tu taller"
         route.startsWith("product/") -> "La pieza"
         route.startsWith("stock/") -> "Bodega"
         route.startsWith("quote/") -> "Una pieza para ti"
@@ -167,12 +185,13 @@ private fun MemberNavigation(container: AppContainer, vm: LocalAppViewModel, sta
         route == "map" -> "Encuéntranos"
         route == "notices" -> "Tus avisos"
         route == "profile" -> "Mi perfil"
+        route == "recovery-code" -> "Código de recuperación"
         else -> tabs.firstOrNull { it.first == route }?.second ?: "Lou Araya"
     }
     val open: (String) -> Unit = { destination ->
         val path = destination.substringBefore('?')
         val journey = destination.substringAfter("?journey=", "").takeIf { it.isNotEmpty() }
-        val tracked = !admin && (path.startsWith("campaign/") || path.startsWith("collection/") || path.startsWith("product/"))
+        val tracked = client && (path.startsWith("campaign/") || path.startsWith("collection/") || path.startsWith("product/"))
         if (tracked) {
             val id = path.substringAfter('/').toLongOrNull()
             val campaign = if (path.startsWith("campaign/")) snapshot.campaigns.firstOrNull { it.id == id } else null
@@ -243,11 +262,11 @@ private fun MemberNavigation(container: AppContainer, vm: LocalAppViewModel, sta
         bottomBar = {
             if (!compactInput && (topRoute || route.startsWith("collection/"))) NavigationBar(containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp, modifier = Modifier.heightIn(min = 70.dp), windowInsets = WindowInsets.navigationBars) {
                 tabs.forEach { (destination, label) ->
-                    val selected = route == destination || (!admin && destination == "catalog" && route.startsWith("collection/"))
+                    val selected = route == destination || (client && destination == "catalog" && route.startsWith("collection/"))
                     val iconScale by animateFloatAsState(if (selected) 1.12f else 1f, spring(dampingRatio = .7f), label = "tab-icon")
                     NavigationBarItem(modifier = Modifier.testTag("tab-$destination"), selected = selected, onClick = {
                         navigateTopLevel(destination)
-                    }, icon = { DesignIcon(when (destination) { "home" -> R.drawable.la_house; "favorites" -> R.drawable.la_heart; "requests" -> R.drawable.la_clipboard_list; "products" -> R.drawable.la_leaf; "campaigns" -> R.drawable.la_megaphone; else -> R.drawable.la_search }, modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }) }, label = { Text(label, maxLines = 1, style = MaterialTheme.typography.bodySmall) }, colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer, selectedIconColor = MaterialTheme.colorScheme.onSurface, selectedTextColor = MaterialTheme.colorScheme.primary, unselectedIconColor = MaterialTheme.colorScheme.secondary, unselectedTextColor = MaterialTheme.colorScheme.secondary))
+                    }, icon = { DesignIcon(when (destination) { "home" -> R.drawable.la_house; "favorites" -> R.drawable.la_heart; "requests" -> R.drawable.la_clipboard_list; "products", "collections" -> R.drawable.la_leaf; "campaigns" -> R.drawable.la_megaphone; else -> R.drawable.la_search }, modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }) }, label = { Text(label, maxLines = 1, style = MaterialTheme.typography.bodySmall) }, colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer, selectedIconColor = MaterialTheme.colorScheme.onSurface, selectedTextColor = MaterialTheme.colorScheme.primary, unselectedIconColor = MaterialTheme.colorScheme.secondary, unselectedTextColor = MaterialTheme.colorScheme.secondary))
                 }
             }
         }
@@ -261,16 +280,32 @@ private fun MemberNavigation(container: AppContainer, vm: LocalAppViewModel, sta
                 popExitTransition = { AtelierMotion.exit(back = true, tab = initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes) }) {
                 composable("home") { DashboardScreen(snapshot, imageStorage, open) }
                 composable("catalog") { CatalogScreen(snapshot, imageStorage, vm, open) }
-                composable("favorites") { if (!admin) CatalogScreen(snapshot, imageStorage, vm, open, favoritesOnly = true) }
-                composable("products") { if (admin) ProductManagementScreen(snapshot, imageStorage, open) else Text("Acceso restringido") }
+                composable("favorites") { if (client) CatalogScreen(snapshot, imageStorage, vm, open, favoritesOnly = true) }
+                composable("products") {
+                    if (role.canManageCatalog || role.canManageStock) ProductManagementScreen(snapshot, imageStorage, open)
+                    else Page { Text("Acceso restringido") }
+                }
                 composable("stock/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
                     val product = snapshot.products.firstOrNull { it.id == back.arguments?.getLong("id") }
-                    if (!admin) Page { Text("Acceso restringido") }
+                    if (!role.canManageStock) Page { Text("Acceso restringido") }
                     else if (product == null) Page { StateContent("Producto no disponible", "Vuelve a la gestión de productos.", action = "Volver a productos") { open("products") } }
                     else StockScreen(product, snapshot.stockMovements.filter { it.productId == product.id }, vm)
                 }
-                composable("campaigns") { if (admin) CampaignManagementScreen(snapshot, open) else Text("Acceso restringido") }
-                composable("profile") { ProfileScreen(actor, vm, open, container.avatarImageStorage, container.campaignPush) }
+                composable("campaigns") { if (admin) CollectionManagementScreen(snapshot, open) else Page { Text("Acceso restringido") } }
+                composable("collections") {
+                    if (role.canManageCatalog) CollectionManagementScreen(snapshot, open) else Page { Text("Acceso restringido") }
+                }
+                composable("profile") {
+                    ProfileScreen(
+                        actor, vm, open, container.avatarImageStorage, container.campaignPush,
+                        supportsPasswordRecovery = container.requiresBackend
+                    )
+                }
+                composable("recovery-code") {
+                    val recovery = requireNotNull(container.passwordRecovery)
+                    val recoveryVm: PasswordRecoveryViewModel = viewModel(factory = PasswordRecoveryViewModel.factory(recovery))
+                    RecoveryCodeScreen(recoveryVm)
+                }
                 composable("avatar-photo") { back ->
                     val photoVm: AvatarPhotoViewModel = viewModel(factory = object : ViewModelProvider.Factory {
                         private fun createPhoto(handle: SavedStateHandle) = AvatarPhotoViewModel(actor.id, container.avatarImageStorage, cl.duoc.louaraya.domain.usecase.UpdateAvatarPhotoUseCase(container.localUseCases, container.avatarImageStorage), handle)
@@ -281,7 +316,7 @@ private fun MemberNavigation(container: AppContainer, vm: LocalAppViewModel, sta
                     })
                     AvatarPhotoScreen(photoVm, container.avatarImageStorage, actor) { vm.refresh(); returnFrom(back) }
                 }
-                composable("requests") { RequestsScreen(snapshot, vm, open) }
+                composable("requests") { if (role.canViewRequests) RequestsScreen(snapshot, vm, open) else Page { Text("Acceso restringido") } }
                 composable("notices") { NoticesScreen(snapshot.notices, actor.id, vm, openNotice, open) }
                 composable("map") { FairMapScreen(snapshot.events, container.fairForecastSource) }
                 composable("qr") { back ->
@@ -292,7 +327,7 @@ private fun MemberNavigation(container: AppContainer, vm: LocalAppViewModel, sta
                     QrScannerScreen(vm, imageVm) { destination -> openFrom(back, destination) }
                 }
                 composable("product/{id}?journey={journey}", arguments = journeyArguments) { back ->
-                    val product = snapshot.products.firstOrNull { it.id == back.arguments?.getLong("id") && (admin || it.active) }
+                    val product = snapshot.products.firstOrNull { it.id == back.arguments?.getLong("id") && (role.canManageCatalog || it.active) }
                     if (product == null && state.readError != null) Page { StateContent("No pudimos abrir\nesta pieza.", "Vuelve a cargar sus detalles para continuar.", action = "Reintentar", onAction = vm::refresh); SecondaryAction("Volver al catálogo") { open("catalog") } }
                     else if (state.busy && snapshot.products.isEmpty()) Page { StateContent("Preparando\nlos detalles.", "Estamos cargando la información de esta pieza.", loading = true) }
                     else if (product == null) Page { StateContent("Esta pieza ya no\nestá disponible.", "El producto no existe o ya no está disponible. Puedes descubrir otros diseños en el catálogo.", action = "Volver al catálogo") { open("catalog") } }
@@ -305,30 +340,33 @@ private fun MemberNavigation(container: AppContainer, vm: LocalAppViewModel, sta
                 }
                 composable("quote/{id}?journey={journey}", arguments = journeyArguments) { back ->
                     val product = snapshot.products.firstOrNull { it.id == back.arguments?.getLong("id") && it.active }
-                    if (product != null && !admin) QuoteScreen(product, vm, contextualOpen(back.arguments?.getString("journey")), back.arguments?.getString("journey"), imageStorage) { handler ->
+                    if (product != null && client) QuoteScreen(product, vm, contextualOpen(back.arguments?.getString("journey")), back.arguments?.getString("journey"), imageStorage) { handler ->
                         if (handler == null) quotationStepBack.remove(back.id) else quotationStepBack[back.id] = handler
                     }
                     else Page("Solicitud no disponible") { Text("Selecciona una pieza desde el catálogo con un perfil cliente.") }
                 }
                 composable("request/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
                     val request = snapshot.requests.firstOrNull { it.id == back.arguments?.getLong("id") }
-                    if (request == null) Page("Solicitud no disponible") { Text("Esta solicitud no pertenece a tu perfil o ya no existe.") }
+                    if (!role.canViewRequests || request == null) Page("Solicitud no disponible") { Text("Esta solicitud no pertenece a tu perfil o ya no existe.") }
                     else RequestScreen(request, snapshot, imageStorage, vm, open)
                 }
                 composable("campaign-results/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
                     if (admin) CampaignResultsScreen(snapshot, requireNotNull(back.arguments).getLong("id"), open)
                 }
                 composable("edit-product/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
-                    if (admin) ProductEditorScreen(snapshot.products.firstOrNull { it.id == back.arguments?.getLong("id") }, vm, { returnFrom(back) }, open, imageStorage)
+                    if (role.canManageCatalog) ProductEditorScreen(
+                        snapshot.products.firstOrNull { it.id == back.arguments?.getLong("id") },
+                        vm, { returnFrom(back) }, open, imageStorage, role.canManageStock
+                    )
                 }
                 composable("edit-collection/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
-                    if (admin) CollectionEditor(snapshot.collections.firstOrNull { it.id == back.arguments?.getLong("id") }, snapshot.products, vm) { returnFrom(back) }
+                    if (role.canManageCatalog) CollectionEditor(snapshot.collections.firstOrNull { it.id == back.arguments?.getLong("id") }, snapshot.products, vm) { returnFrom(back) }
                 }
                 composable("edit-campaign/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
                     if (admin) CampaignEditor(snapshot.campaigns.firstOrNull { it.id == back.arguments?.getLong("id") }, snapshot.collections, vm) { returnFrom(back) }
                 }
                 composable("image/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
-                    if (admin) {
+                    if (role.canManageCatalog) {
                         val id = requireNotNull(back.arguments).getLong("id")
                         val imageVm: AdminProductImageViewModel = viewModel(factory = AdminProductImageViewModelFactory(id, container.getProductByIdUseCase, container.updateProductImageUseCase, imageStorage))
                         AdminProductImageScreen(imageVm, imageStorage, { vm.refresh(); returnFrom(back) }, window)

@@ -103,7 +103,12 @@ private fun WelcomeCarousel(photos: ProductImageStorage?) {
 }
 
 @Composable
-internal fun LoginScreen(vm: LocalAppViewModel, register: () -> Unit, photos: ProductImageStorage? = null) {
+internal fun LoginScreen(
+    vm: LocalAppViewModel,
+    register: () -> Unit,
+    photos: ProductImageStorage? = null,
+    recoverPassword: (() -> Unit)? = null
+) {
     var alias by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     val state by vm.uiState.collectAsState()
@@ -125,6 +130,7 @@ internal fun LoginScreen(vm: LocalAppViewModel, register: () -> Unit, photos: Pr
             FormField(vm, "alias", "Nombre de Usuario", alias, { alias = it; vm.clearFieldError("password") })
             FormField(vm, "password", "Contraseña", password, { password = it }, password = true)
             Text("Ingresa con el nombre de usuario que elegiste al crear tu cuenta.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            if (recoverPassword != null) SecondaryAction("Olvidé mi contraseña", onClick = recoverPassword)
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(20.dp)) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     AuthProductPhoto(2, photos, Modifier.size(64.dp, 72.dp).clip(RoundedCornerShape(14.dp)), "Colgante Brisa")

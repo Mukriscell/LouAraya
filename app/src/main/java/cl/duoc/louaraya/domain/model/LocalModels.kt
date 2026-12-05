@@ -1,6 +1,15 @@
 package cl.duoc.louaraya.domain.model
 
-enum class UserRole { CLIENT, ADMIN }
+enum class UserRole(val label: String) {
+    CLIENT("Cliente"),
+    ADMIN("Administrador"),
+    CATALOG_MANAGER("Gestor de catálogo"),
+    STOCK_MANAGER("Encargado de bodega");
+
+    val canManageCatalog: Boolean get() = this == ADMIN || this == CATALOG_MANAGER
+    val canManageStock: Boolean get() = this == ADMIN || this == STOCK_MANAGER
+    val canViewRequests: Boolean get() = this == ADMIN || this == CLIENT
+}
 
 data class UserProfile(
     val id: Long = 0, val name: String, val alias: String,

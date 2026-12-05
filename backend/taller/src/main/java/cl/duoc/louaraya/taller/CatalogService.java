@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.UUID;
@@ -20,6 +21,13 @@ import static cl.duoc.louaraya.taller.TallerModels.*;
 class CatalogService {
     static final String PRODUCT_COLUMNS = "id, name, width_cm, length_cm, material, price, campaign_category, "
             + "image_reference, description, availability, active, stock";
+    private static final String COLLECTION_ROWS = """
+            SELECT c.id AS collection_id, c.name, c.description, p.id AS product_id
+            FROM atelier_collections c
+            LEFT JOIN collection_products cp ON cp.collection_id = c.id
+            LEFT JOIN products p ON p.id = cp.product_id AND (:includeInactive = true OR p.active = true)
+            """;
+    private static final String COLLECTION_ORDER = " ORDER BY c.id, p.id";
 
     private final JdbcClient db;
     private final MemberData members;
@@ -30,14 +38,14 @@ class CatalogService {
     }
 
     List<Product> products(Profile actor) {
-        String filter = isAdmin(actor) ? "" : " WHERE active = true";
+        String filter = canSeeInactive(actor) ? "" : " WHERE active = true";
         return db.sql("SELECT " + PRODUCT_COLUMNS + " FROM products" + filter + " ORDER BY id")
                 .query(Product.class).list();
     }
 
     Product product(long id, Profile actor) {
         Product product = product(id, false);
-        if (!product.active() && !isAdmin(actor)) {
+        if (!product.active() && !canSeeInactive(actor)) {
             throw productMissing();
         }
         return product;
@@ -49,15 +57,15 @@ class CatalogService {
     }
 
     byte[] productPhoto(long id, Profile actor) {
-        return db.sql("SELECT photo FROM products WHERE id = :id AND photo IS NOT NULL AND (active = true OR :admin = true)")
-                .param("id", id).param("admin", isAdmin(actor))
+        return db.sql("SELECT photo FROM products WHERE id = :id AND photo IS NOT NULL AND (active = true OR :includeInactive = true)")
+                .param("id", id).param("includeInactive", canSeeInactive(actor))
                 .query((row, number) -> row.getBytes(1)).optional()
                 .orElseThrow(() -> ApiFailure.notFound("La pieza no tiene una foto disponible."));
     }
 
     @Transactional
     public Product updatePhoto(Profile actor, long id, byte[] photo) {
-        actor.requireAdmin();
+        actor.requireCatalogManager();
         int updated = db.sql("UPDATE products SET photo = :photo, image_reference = :reference WHERE id = :id")
                 .param("photo", photo).param("reference", "product:" + id + ":" + JpegPhoto.digest(photo))
                 .param("id", id).update();
@@ -67,7 +75,7 @@ class CatalogService {
 
     @Transactional
     public Product createProduct(Profile actor, ProductDraft draft) {
-        actor.requireAdmin();
+        actor.requireCatalogManager();
         ProductDraft validated = validateProduct(draft);
         var key = new GeneratedKeyHolder();
         productParams(db.sql("""
@@ -80,7 +88,7 @@ class CatalogService {
 
     @Transactional
     public Product updateProduct(Profile actor, long id, ProductDraft draft) {
-        actor.requireAdmin();
+        actor.requireCatalogManager();
         Product current = product(id, true);
         ProductDraft validated = validateProduct(new ProductDraft(
                 prefer(draft.name(), current.name()), prefer(draft.widthCm(), current.widthCm()),
@@ -98,7 +106,7 @@ class CatalogService {
 
     @Transactional
     public void deactivateProduct(Profile actor, long id) {
-        actor.requireAdmin();
+        actor.requireCatalogManager();
         int updated = db.sql("UPDATE products SET active = false WHERE id = :id").param("id", id).update();
         if (updated == 0) {
             throw productMissing();
@@ -106,30 +114,39 @@ class CatalogService {
     }
 
     List<Collection> collections(Profile actor) {
-        return db.sql("SELECT id, name, description FROM atelier_collections ORDER BY id")
-                .query((row, count) -> collection(row.getLong("id"), row.getString("name"),
-                        row.getString("description"), isAdmin(actor))).list();
+        var statement = db.sql(COLLECTION_ROWS + COLLECTION_ORDER);
+        return readCollections(statement, canSeeInactive(actor));
     }
 
-    private Collection collection(long id, boolean includeInactive) {
-        return db.sql("SELECT id, name, description FROM atelier_collections WHERE id = :id").param("id", id)
-                .query((r, n) -> collection(r.getLong(1), r.getString(2), r.getString(3), includeInactive))
-                .optional().orElseThrow(() -> ApiFailure.notFound("La colección no existe."));
+    private Collection collection(long id) {
+        var statement = db.sql(COLLECTION_ROWS + " WHERE c.id = :id" + COLLECTION_ORDER).param("id", id);
+        return readCollections(statement, true).stream().findFirst()
+                .orElseThrow(() -> ApiFailure.notFound("La colección no existe."));
     }
 
-    private Collection collection(long id, String name, String description, boolean includeInactive) {
-        String activeFilter = includeInactive ? "" : " AND p.active = true";
-        List<Long> products = db.sql("""
-                SELECT cp.product_id FROM collection_products cp JOIN products p ON p.id = cp.product_id
-                WHERE cp.collection_id = :id
-                """ + activeFilter + " ORDER BY cp.product_id")
-                .param("id", id).query(Long.class).list();
-        return new Collection(id, name, description, products);
+    private List<Collection> readCollections(JdbcClient.StatementSpec statement, boolean includeInactive) {
+        return statement.param("includeInactive", includeInactive).query(rows -> {
+            var collections = new ArrayList<Collection>();
+            Collection current = null;
+            while (rows.next()) {
+                long collectionId = rows.getLong("collection_id");
+                if (current == null || current.id() != collectionId) {
+                    current = new Collection(collectionId, rows.getString("name"), rows.getString("description"),
+                            new ArrayList<>());
+                    collections.add(current);
+                }
+                Long productId = rows.getObject("product_id", Long.class);
+                if (productId != null) {
+                    current.productIds().add(productId);
+                }
+            }
+            return collections;
+        });
     }
 
     @Transactional
     public Collection saveCollection(Profile actor, Long id, Collection input) {
-        actor.requireAdmin();
+        actor.requireCatalogManager();
         String name = required(input.name(), "name", 2, 100);
         String description = optional(input.description(), "description", 2000, "");
         List<Long> products = input.productIds();
@@ -161,11 +178,12 @@ class CatalogService {
             db.sql("INSERT INTO collection_products (collection_id, product_id) VALUES (:id, :product)")
                     .param("id", id).param("product", product).update();
         }
-        return collection(id, true);
+        return collection(id);
     }
 
     List<Campaign> campaigns(Profile actor) {
-        String filter = isAdmin(actor) ? "" : " WHERE published = true";
+        actor.requireRequestAccess();
+        String filter = actor.isAdmin() ? "" : " WHERE published = true";
         return db.sql("SELECT * FROM campaigns" + filter + " ORDER BY starts_on DESC, id").query(Campaign.class).list();
     }
 
@@ -184,7 +202,7 @@ class CatalogService {
         if (start.isAfter(end)) {
             throw ApiFailure.field("end", "La fecha final debe ser posterior o igual al inicio.");
         }
-        collection(input.collectionId(), true);
+        collection(input.collectionId());
         boolean previouslyPublished = id != null && campaign(id, true).published();
         String sql = id == null ? """
                 INSERT INTO campaigns (name, collection_id, starts_on, ends_on, published, target_category)
@@ -237,8 +255,8 @@ class CatalogService {
                 prefer(draft.availability(), Availability.AVAILABLE), prefer(draft.active(), true));
     }
 
-    static boolean isAdmin(Profile actor) {
-        return actor != null && actor.role() == Profile.Role.ADMIN;
+    private static boolean canSeeInactive(Profile actor) {
+        return actor != null && actor.canManageCatalog();
     }
 
     static double dimension(Double value, String field) {

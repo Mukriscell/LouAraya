@@ -24,17 +24,22 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Service
 class IdentityService implements ApplicationRunner {
     record Login(String alias, String password) {}
     record Registration(String name, String alias, String password, Integer avatar, String contact, String avatarPhoto) {}
     record Session(String token, Profile profile) {}
+    record RecoveryCode(String code) {}
+    record PasswordReset(String alias, String recoveryCode, String newPassword) {}
     private record Credentials(long id, String hash) {}
 
     private static final String PROFILE_COLUMNS = """
         p.id, p.name, p.alias, p.role, p.avatar, p.contact, p.notifications_enabled, p.preferred_category, p.avatar_image_reference
         """;
+    private static final Pattern ALIAS = Pattern.compile("[a-z0-9._-]{3,40}");
+    private static final Pattern RECOVERY_CODE = Pattern.compile("[A-Za-z0-9_-]{32}");
     private static final Set<String> CATEGORIES = Set.of("INTERIOR_DECORATION", "WEDDINGS", "FESTIVALS", "TRAVEL");
 
     private final JdbcClient db;
@@ -58,22 +63,29 @@ class IdentityService implements ApplicationRunner {
             return;
         }
         validatePassword(demoPassword);
-        seed(1, "Cliente de demostración", "cliente.demo", Profile.Role.CLIENT, 0);
-        seed(2, "Administración de Lou Araya", "admin.demo", Profile.Role.ADMIN, 1);
-        seed(3, "Segundo cliente", "cliente2.demo", Profile.Role.CLIENT, 2);
+        seed(1L, "Cliente de demostración", "cliente.demo", Profile.Role.CLIENT, 0);
+        seed(2L, "Administración de Lou Araya", "admin.demo", Profile.Role.ADMIN, 1);
+        seed(3L, "Segundo cliente", "cliente2.demo", Profile.Role.CLIENT, 2);
+        seed(null, "Encargado de catálogo", "catalogo.demo", Profile.Role.CATALOG_MANAGER, 3);
+        seed(null, "Encargado de bodega", "bodega.demo", Profile.Role.STOCK_MANAGER, 4);
     }
 
-    private void seed(long id, String name, String alias, Profile.Role role, int avatar) {
+    private void seed(Long id, String name, String alias, Profile.Role role, int avatar) {
         boolean exists = db.sql("SELECT count(*) FROM profiles WHERE id = :id OR alias = :alias")
                 .param("id", id).param("alias", alias).query(Integer.class).single() > 0;
-        if (!exists) {
-            db.sql("""
-                    INSERT INTO profiles (id, name, alias, password_hash, role, avatar, contact)
-                    VALUES (:id, :name, :alias, :hash, :role, :avatar, '')
-                    """)
-                    .param("id", id).param("name", name).param("alias", alias)
-                    .param("hash", passwords.encode(demoPassword)).param("role", role.name()).param("avatar", avatar).update();
+        if (exists) {
+            return;
         }
+
+        var insert = db.sql("""
+                INSERT INTO profiles (id, name, alias, password_hash, role, avatar, contact)
+                VALUES (%s, :name, :alias, :hash, :role, :avatar, '')
+                """.formatted(id == null ? "DEFAULT" : ":id"));
+        if (id != null) {
+            insert.param("id", id);
+        }
+        insert.param("name", name).param("alias", alias).param("hash", passwords.encode(demoPassword))
+                .param("role", role.name()).param("avatar", avatar).update();
     }
 
     @Transactional
@@ -83,7 +95,7 @@ class IdentityService implements ApplicationRunner {
         if (password == null || password.length() > 100 || password.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw invalidCredentials();
         }
-        Credentials credentials = db.sql("SELECT id, password_hash FROM profiles WHERE alias = :alias")
+        Credentials credentials = db.sql("SELECT id, password_hash FROM profiles WHERE alias = :alias FOR UPDATE")
                 .param("alias", alias)
                 .query((row, n) -> new Credentials(row.getLong(1), row.getString(2)))
                 .optional().orElse(null);
@@ -131,6 +143,45 @@ class IdentityService implements ApplicationRunner {
     public void logout(String authorization) {
         db.sql("DELETE FROM sessions WHERE token_hash = :token")
                 .param("token", digest(Bearer.require(authorization))).update();
+    }
+
+    @Transactional
+    public RecoveryCode generateRecoveryCode(String authorization) {
+        long id = profile(authorization).id();
+        db.sql("SELECT id FROM profiles WHERE id = :id FOR UPDATE")
+                .param("id", id).query(Long.class).optional().orElseThrow(ApiFailure::unauthorized);
+        profile(authorization);
+
+        String code = randomToken(24);
+        db.sql("UPDATE profiles SET recovery_code_hash = :hash WHERE id = :id")
+                .param("hash", digest(code)).param("id", id).update();
+        return new RecoveryCode(code);
+    }
+
+    @Transactional
+    public void resetPassword(PasswordReset input) {
+        String alias = normalizeAlias(input.alias());
+        String code = input.recoveryCode() == null ? "" : input.recoveryCode().trim();
+        if (!ALIAS.matcher(alias).matches() || !RECOVERY_CODE.matcher(code).matches()) {
+            throw invalidRecoveryCode();
+        }
+        String password = validatePassword(input.newPassword(), "newPassword");
+        String recoveryHash = digest(code);
+        long id = db.sql("""
+                SELECT id FROM profiles WHERE alias = :alias AND recovery_code_hash = :recoveryHash FOR UPDATE
+                """)
+                .param("alias", alias).param("recoveryHash", recoveryHash).query(Long.class)
+                .optional().orElseThrow(IdentityService::invalidRecoveryCode);
+
+        int changed = db.sql("""
+                UPDATE profiles SET password_hash = :hash, recovery_code_hash = NULL
+                WHERE id = :id AND recovery_code_hash = :recoveryHash
+                """)
+                .param("hash", passwords.encode(password)).param("id", id).param("recoveryHash", recoveryHash).update();
+        if (changed == 0) {
+            throw invalidRecoveryCode();
+        }
+        db.sql("DELETE FROM sessions WHERE profile_id = :id").param("id", id).update();
     }
 
     @Transactional
@@ -208,14 +259,18 @@ class IdentityService implements ApplicationRunner {
     }
 
     private Session issue(Profile profile) {
-        byte[] entropy = new byte[32];
-        random.nextBytes(entropy);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(entropy);
+        String token = randomToken(32);
         long now = Instant.now().getEpochSecond();
         db.sql("DELETE FROM sessions WHERE expires_at <= :now").param("now", now).update();
         db.sql("INSERT INTO sessions (token_hash, profile_id, expires_at) VALUES (:hash, :profile, :expires)")
                 .param("hash", digest(token)).param("profile", profile.id()).param("expires", now + sessionSeconds).update();
         return new Session(token, profile);
+    }
+
+    private String randomToken(int bytes) {
+        byte[] entropy = new byte[bytes];
+        random.nextBytes(entropy);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(entropy);
     }
 
     private static String digest(String token) {
@@ -228,6 +283,10 @@ class IdentityService implements ApplicationRunner {
 
     private static ApiFailure invalidCredentials() {
         return new ApiFailure(HttpStatus.UNAUTHORIZED, "El nombre de usuario o la contraseña no coinciden.");
+    }
+
+    private static ApiFailure invalidRecoveryCode() {
+        return ApiFailure.badRequest("El nombre de usuario o el código de recuperación no son válidos.");
     }
 
     private static String text(JsonNode node, String field) {
@@ -247,7 +306,7 @@ class IdentityService implements ApplicationRunner {
 
     private static String validateAlias(String value) {
         String alias = normalizeAlias(value);
-        if (!alias.matches("[a-z0-9._-]{3,40}")) {
+        if (!ALIAS.matcher(alias).matches()) {
             throw ApiFailure.field("alias", "Usa entre 3 y 40 letras sin tildes, números, puntos o guiones.");
         }
         return alias;
@@ -277,12 +336,16 @@ class IdentityService implements ApplicationRunner {
     }
 
     private static String validatePassword(String value) {
+        return validatePassword(value, "password");
+    }
+
+    private static String validatePassword(String value, String field) {
         if (value == null || value.length() < 8 || value.length() > 20
                 || value.getBytes(StandardCharsets.UTF_8).length > 72
                 || value.chars().noneMatch(Character::isUpperCase)
                 || value.chars().noneMatch(Character::isDigit)
                 || value.chars().noneMatch(c -> !Character.isLetterOrDigit(c) && !Character.isWhitespace(c))) {
-            throw ApiFailure.field("password", "Usa entre 8 y 20 caracteres con una mayúscula, un número y un símbolo.");
+            throw ApiFailure.field(field, "Usa entre 8 y 20 caracteres con una mayúscula, un número y un símbolo.");
         }
         return value;
     }

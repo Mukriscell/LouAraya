@@ -243,7 +243,7 @@ class LocalPersistenceTest {
         rejected { useCases.saveProduct(product.copy(name = "Nombre alterado")) }
         rejected { useCases.saveCollection(Collection(name = "Colección ficticia")) }
         rejected { useCases.saveCampaign(Campaign(name = "Campaña ficticia", collectionId = 1, startsOn = "2026-10-16", endsOn = "2026-10-30")) }
-        rejected { useCases.requireAdministrator() }
+        rejected { useCases.requireCatalogManager() }
         assertEquals(product, useCases.snapshot().products.first())
         useCases.signOut()
         rejected { useCases.setFavorite(product.id, true) }

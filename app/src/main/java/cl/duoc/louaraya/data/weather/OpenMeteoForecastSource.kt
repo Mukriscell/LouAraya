@@ -58,6 +58,7 @@ internal data class OpenMeteoDaily(
 
 internal class OpenMeteoForecastSource(
     private val api: OpenMeteoApi,
+    private val referenceApi: OpenMeteoApi = api,
     private val now: () -> Long = System::currentTimeMillis
 ) : FairForecastSource {
     override suspend fun load(event: FairEvent): FairForecastResult {
@@ -72,9 +73,10 @@ internal class OpenMeteoForecastSource(
         val useFairDate = daysAway != null && daysAway in 0L until FORECAST_DAYS
         val date = if (useFairDate) event.date else today
         val period = if (useFairDate) Period.FAIR_DATE else Period.VENUE_TODAY
+        val forecastApi = if (useFairDate) api else referenceApi
 
         return try {
-            val response = api.dailyForecast(event.latitude, event.longitude, date, date)
+            val response = forecastApi.dailyForecast(event.latitude, event.longitude, date, date)
             if (!response.isSuccessful) {
                 response.errorBody()?.close()
                 return unavailable(Reason.SERVICE_ERROR)
@@ -91,19 +93,21 @@ internal class OpenMeteoForecastSource(
     private fun unavailable(reason: Reason) = FairForecastResult.Unavailable(reason)
 
     companion object {
-        val publicApi: FairForecastSource by lazy { forAddress("https://api.open-meteo.com/") }
+        private val openMeteo by lazy { apiFor("https://api.open-meteo.com/") }
+        val publicApi: FairForecastSource by lazy { OpenMeteoForecastSource(openMeteo) }
 
-        fun forAddress(address: String): FairForecastSource {
+        fun forAddress(address: String): FairForecastSource = OpenMeteoForecastSource(apiFor(address), openMeteo)
+
+        private fun apiFor(address: String): OpenMeteoApi {
             val http = OkHttpClient.Builder()
                 .callTimeout(8, TimeUnit.SECONDS)
                 .build()
-            val api = Retrofit.Builder()
+            return Retrofit.Builder()
                 .baseUrl(address)
                 .client(http)
                 .addConverterFactory(GsonConverterFactory.create())
                 .build()
                 .create(OpenMeteoApi::class.java)
-            return OpenMeteoForecastSource(api)
         }
     }
 }

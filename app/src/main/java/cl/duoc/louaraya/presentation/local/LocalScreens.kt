@@ -77,7 +77,9 @@ internal fun FormField(vm: LocalAppViewModel, key: String, label: String, value:
 internal fun DashboardScreen(snapshot: LocalSnapshot, storage: ProductImageStorage, open: (String) -> Unit) {
     val actor = requireNotNull(snapshot.profile)
     val visibleRequests = snapshot.requests.filterNot { it.id in snapshot.hiddenRequestIds }
-    val admin = actor.role == UserRole.ADMIN
+    val role = actor.role
+    val admin = role == UserRole.ADMIN
+    val client = role == UserRole.CLIENT
     val today = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
     Page {
         if (admin) {
@@ -112,6 +114,13 @@ internal fun DashboardScreen(snapshot: LocalSnapshot, storage: ProductImageStora
             DesignRow("Productos del taller", "Crea, edita y organiza tus diseños") { open("products") }
             DesignRow("Colecciones y campañas", "Reúne piezas y prepara novedades", icon = R.drawable.la_megaphone) { open("campaigns") }
             SecondaryAction("Explorar catálogo") { open("catalog") }
+        } else if (role.canManageCatalog) {
+            Intro(role.label, "Organiza las piezas.", "Edita productos, fotografías y colecciones del taller.")
+            DesignRow("Productos del taller", "Crea y actualiza las fichas") { open("products") }
+            DesignRow("Colecciones", "Agrupa las piezas del catálogo") { open("collections") }
+        } else if (role.canManageStock) {
+            Intro(role.label, "Revisa las existencias.", "Registra entradas, ventas directas y retiros de bodega.")
+            DesignRow("Bodega", "Consulta el stock por pieza") { open("products") }
         } else {
             Text("MACRAMÉ · HECHO A MANO", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             Text("Texturas que\nhacen hogar.", style = MaterialTheme.typography.headlineLarge)
@@ -140,7 +149,7 @@ internal fun DashboardScreen(snapshot: LocalSnapshot, storage: ProductImageStora
                 }
             }
         }
-        if (!admin) {
+        if (client) {
             Text("Una pieza, muchos espacios", style = MaterialTheme.typography.titleLarge)
             snapshot.products.filter { it.active && it.id != 1L }.take(2).forEach { p ->
                 Row(Modifier.fillMaxWidth().clickable { open("product/${p.id}") }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -150,7 +159,7 @@ internal fun DashboardScreen(snapshot: LocalSnapshot, storage: ProductImageStora
                 }
             }
         }
-        snapshot.campaigns.filter { it.published && today >= it.startsOn && today <= it.endsOn }.forEach { c -> DesignRow(c.name, "Hasta ${c.endsOn}", "Descubrir colección", R.drawable.la_megaphone) { open("campaign/${c.id}") } }
+        if (client || admin) snapshot.campaigns.filter { it.published && today >= it.startsOn && today <= it.endsOn }.forEach { c -> DesignRow(c.name, "Hasta ${c.endsOn}", "Descubrir colección", R.drawable.la_megaphone) { open("campaign/${c.id}") } }
     }
 }
 
@@ -465,7 +474,8 @@ internal fun RequestScreen(request: CommercialRequest, snapshot: LocalSnapshot, 
 @Composable
 internal fun ProfileScreen(
     profile: UserProfile, vm: LocalAppViewModel, open: (String) -> Unit, storage: ProductImageStorage,
-    campaignPush: cl.duoc.louaraya.push.CampaignPush? = null
+    campaignPush: cl.duoc.louaraya.push.CampaignPush? = null,
+    supportsPasswordRecovery: Boolean = false
 ) {
     val context = LocalContext.current
     var alias by rememberSaveable(profile.id) { mutableStateOf(profile.alias) }; var name by rememberSaveable(profile.id) { mutableStateOf(profile.name) }; var contact by rememberSaveable(profile.id) { mutableStateOf(profile.contact) }; var avatar by rememberSaveable(profile.id) { mutableIntStateOf(profile.avatar) }; var notices by rememberSaveable(profile.id) { mutableStateOf(profile.notificationsEnabled) }; var category by rememberSaveable(profile.id) { mutableStateOf(profile.preferredCategory ?: "ALL") }; var saved by rememberSaveable { mutableStateOf(false) }
@@ -477,7 +487,7 @@ internal fun ProfileScreen(
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ProfileAvatar(profile, storage, Modifier.size(112.dp)) }
         DesignRow(profile.name, "@${profile.alias} · ${if (profile.avatarImageReference != null) "Foto personal" else "Avatar ${avatarNames[profile.avatar]}"}", if (profile.notificationsEnabled) "Avisos activados" else "Avisos desactivados"); Action("Volver a mi perfil") { saved = false }; SecondaryAction("Ir al inicio") { open("home") }
     } else Page(maxWidth = 600.dp, footer = { Action("Guardar perfil") { vm.execute(onSuccess = { saved = true }) { val previous = editProfile(name, avatar, contact, notices, category.takeUnless { it == "ALL" }, alias, usePreset); if (previous != null) runCatching { storage.delete(previous) } } } }) {
-        Intro(if (profile.role == UserRole.ADMIN) "Perfil del taller" else "Hecho a tu medida", "Hola, ${profile.name}.", "@${profile.alias} · ${if (profile.role == UserRole.ADMIN) "Administrador" else "Cliente"}")
+        Intro(if (profile.role == UserRole.CLIENT) "Hecho a tu medida" else "Perfil del taller", "Hola, ${profile.name}.", "@${profile.alias} · ${profile.role.label}")
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             ProfileAvatar(profile.copy(avatar = avatar, avatarImageReference = profile.avatarImageReference.takeUnless { usePreset }), storage, Modifier.size(88.dp))
             Column { Text("Tu imagen de perfil", style = MaterialTheme.typography.labelLarge); Text(if (profile.avatarImageReference != null && !usePreset) "Foto personal" else "Avatar ${avatarNames[avatar]}", style = MaterialTheme.typography.bodySmall) }
@@ -491,6 +501,7 @@ internal fun ProfileScreen(
         NotificationPermissionButton()
         if (profile.role == UserRole.CLIENT && campaignPush != null) CampaignPushPreferences(profile, campaignPush)
         PermissionSummary()
+        if (supportsPasswordRecovery) SecondaryAction("Código de recuperación") { open("recovery-code") }
         SecondaryAction("Cerrar sesión / cambiar usuario") { vm.execute(onSuccess = { AndroidSystemNotifications(context).clear() }) { signOut() } }
     }
 }

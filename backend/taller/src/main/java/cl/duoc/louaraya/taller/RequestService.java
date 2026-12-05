@@ -43,15 +43,18 @@ class RequestService {
     }
 
     List<CommercialRequest> list(Profile actor) {
+        actor.requireRequestAccess();
+        boolean admin = actor.isAdmin();
         var statement = db.sql("SELECT " + REQUEST_COLUMNS + " FROM commercial_requests"
-                + (CatalogService.isAdmin(actor) ? "" : " WHERE owner_id = :actor") + " ORDER BY date DESC, id DESC");
-        if (!CatalogService.isAdmin(actor)) {
+                + (admin ? "" : " WHERE owner_id = :actor") + " ORDER BY date DESC, id DESC");
+        if (!admin) {
             statement.param("actor", actor.id());
         }
         return statement.query(CommercialRequest.class).list();
     }
 
     CommercialRequest get(Profile actor, long id) {
+        actor.requireRequestAccess();
         CommercialRequest request = request(id, false);
         requireOwnerOrAdmin(actor, request);
         return request;
@@ -182,7 +185,7 @@ class RequestService {
 
     @Transactional
     public StockMovement manualStock(Profile actor, long productId, StockDraft draft) {
-        actor.requireAdmin();
+        actor.requireStockManager();
         int quantity = positiveQuantity(draft.quantity());
         if (draft.type() == null || draft.type() == StockType.REQUEST_SALE) {
             throw ApiFailure.field("type", "Selecciona un movimiento de bodega válido.");
@@ -202,9 +205,7 @@ class RequestService {
     }
 
     List<StockMovement> movements(Profile actor) {
-        if (!CatalogService.isAdmin(actor)) {
-            return List.of();
-        }
+        actor.requireStockManager();
         return db.sql("SELECT " + STOCK_COLUMNS + " FROM stock_movements ORDER BY date DESC, id DESC")
                 .query(StockMovement.class).list();
     }
@@ -267,7 +268,7 @@ class RequestService {
     }
 
     private static void requireOwnerOrAdmin(Profile actor, CommercialRequest request) {
-        if (!CatalogService.isAdmin(actor) && request.ownerId() != actor.id()) {
+        if (!actor.isAdmin() && request.ownerId() != actor.id()) {
             throw ApiFailure.notFound("La solicitud no está disponible.");
         }
     }

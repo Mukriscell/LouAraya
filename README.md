@@ -10,11 +10,14 @@ Aplicación Android para explorar un catálogo de macramé y registrar solicitud
 - Evaluación: **Control 3 · Encargo**.
 - Plataforma: Android, desde Android 7.0 (API 24).
 
+La revisión para la [Evaluación Final Transversal](docs/EFT_LOUARAYA.md) incorpora permisos para cuatro roles y recuperación de contraseña por código. La guía explica cómo demostrar los flujos y revisar la arquitectura.
+
 El tablero privado reúne las tareas de implementación, las pruebas y los pasos de entrega. [LouAraya en Trello](https://trello.com/b/McmaNL8q/louaraya-control-3) · [Registro de tareas y evidencias](docs/evidencias/CONTROL_3_TRELLO.md).
 
 ## Funcionalidades
 
 - Registro e inicio de sesión con nombre de usuario y contraseña, icono o fotografía de perfil.
+- Recuperación de contraseña con código de un solo uso generado desde el perfil conectado.
 - Catálogo con búsqueda, filtros por categoría, detalle de piezas y colecciones.
 - Favoritos de productos y colecciones asociados a cada cliente.
 - Solicitudes de compra, reserva y cotización personalizada con seguimiento de estado.
@@ -133,7 +136,7 @@ Para mostrar el registro abre [el panel de Eureka](http://127.0.0.1:8761/) con e
 | Taller (`8082`) | `GET /snapshot`, CRUD `/products`, alta y edición de `/collections` y `/campaigns`, `/requests`, `/products/{id}/stock-movements`, `/favorites`, `/notices` y `/push/devices/{installationId}` |
 | Ferias (`8083`) | `GET /fairs`, consultado por Taller para incluir la agenda en `/snapshot` |
 | Pronóstico (`8084`) | `GET /v1/forecast`, consultado por Taller con la fecha y las coordenadas de la feria |
-| Open-Meteo (API externa) | `GET /v1/forecast` para obtener temperaturas y probabilidad de lluvia. En modo conectado lo consulta Pronóstico. |
+| Open-Meteo (API externa) | `GET /v1/forecast` para obtener temperaturas y probabilidad de lluvia. Android consulta directamente la referencia de hoy. En la versión conectada, las fechas de feria dentro del rango pasan por Pronóstico. |
 
 El [contrato completo del backend](backend/README.md#api) documenta los métodos, los campos y la autenticación de cada servicio. La prueba del APK firmado requiere el backend local y el puente HTTPS del emulador descritos en la guía.
 

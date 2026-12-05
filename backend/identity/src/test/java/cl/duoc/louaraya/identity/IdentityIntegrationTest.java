@@ -8,6 +8,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -79,10 +84,111 @@ class IdentityIntegrationTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.password").exists());
     }
 
+    @Test
+    void demoUsersHaveFourDistinctRoles() throws Exception {
+        login("cliente.demo", "LouDemo2026!").andExpect(status().isOk())
+                .andExpect(jsonPath("$.profile.role").value("CLIENT"));
+        login("admin.demo", "LouDemo2026!").andExpect(status().isOk())
+                .andExpect(jsonPath("$.profile.role").value("ADMIN"));
+        login("catalogo.demo", "LouDemo2026!").andExpect(status().isOk())
+                .andExpect(jsonPath("$.profile.role").value("CATALOG_MANAGER"));
+        login("bodega.demo", "LouDemo2026!").andExpect(status().isOk())
+                .andExpect(jsonPath("$.profile.role").value("STOCK_MANAGER"));
+    }
+
+    @Test
+    void recoveryCodeRotatesAndResetRevokesEveryPreviousSession() throws Exception {
+        String alias = "recuperacion.prueba";
+        String token = registerToken(alias);
+        String otherToken = token(login(alias, "Prueba2026!").andExpect(status().isOk()));
+
+        mvc.perform(post("/auth/recovery-code")).andExpect(status().isUnauthorized());
+        String firstCode = recoveryCode(token);
+        String stored = db.sql("SELECT recovery_code_hash FROM profiles WHERE alias = :alias")
+                .param("alias", alias).query(String.class).single();
+        assertThat(stored).matches("[a-f0-9]{64}").isNotEqualTo(firstCode);
+
+        String activeCode = recoveryCode(otherToken);
+        assertThat(activeCode).isNotEqualTo(firstCode);
+        String invalidMessage = "El nombre de usuario o el código de recuperación no son válidos.";
+        reset(alias, firstCode, "Nueva2026!").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(invalidMessage));
+        reset("cuenta.inexistente", activeCode, "Nueva2026!").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(invalidMessage));
+        reset(alias, "invalido", "Nueva2026!").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(invalidMessage));
+        reset(alias, activeCode, "corta").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.newPassword").exists());
+
+        reset(" RECUPERACION.PRUEBA ", " " + activeCode + " ", "Nueva2026!")
+                .andExpect(status().isNoContent());
+        for (String oldToken : new String[]{token, otherToken}) {
+            mvc.perform(get("/profiles/me").header("Authorization", "Bearer " + oldToken))
+                    .andExpect(status().isUnauthorized());
+        }
+        login(alias, "Prueba2026!").andExpect(status().isUnauthorized());
+        login(alias, "Nueva2026!").andExpect(status().isOk());
+        reset(alias, activeCode, "OtraClave2026!").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(invalidMessage));
+        assertThat(db.sql("SELECT count(*) FROM profiles WHERE alias = :alias AND recovery_code_hash IS NOT NULL")
+                .param("alias", alias).query(Integer.class).single()).isZero();
+    }
+
+    @Test
+    void concurrentResetsWithTheSameCodeOnlySucceedOnce() throws Exception {
+        String alias = "recuperacion.concurrencia";
+        String code = recoveryCode(registerToken(alias));
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var first = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("No inició la prueba.");
+                return reset(alias, code, "Primera2026!").andReturn().getResponse().getStatus();
+            });
+            var second = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("No inició la prueba.");
+                return reset(alias, code, "Segunda2026!").andReturn().getResponse().getStatus();
+            });
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            assertThat(new Integer[]{first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)})
+                    .containsExactlyInAnyOrder(204, 400);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
     private String demoToken(String alias) throws Exception {
-        String response = mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(new IdentityService.Login(alias, "LouDemo2026!"))))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return json.readTree(response).path("token").asText();
+        return token(login(alias, "LouDemo2026!").andExpect(status().isOk()));
+    }
+
+    private String registerToken(String alias) throws Exception {
+        var input = new IdentityService.Registration("Cliente de recuperación", alias, "Prueba2026!", 0, "", null);
+        return token(mvc.perform(post("/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(input))).andExpect(status().isCreated()));
+    }
+
+    private ResultActions login(String alias, String password) throws Exception {
+        return mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(new IdentityService.Login(alias, password))));
+    }
+
+    private ResultActions reset(String alias, String code, String password) throws Exception {
+        return mvc.perform(post("/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(new IdentityService.PasswordReset(alias, code, password))));
+    }
+
+    private String recoveryCode(String token) throws Exception {
+        String response = mvc.perform(post("/auth/recovery-code").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(response).path("code").asText();
+    }
+
+    private String token(ResultActions result) throws Exception {
+        return json.readTree(result.andReturn().getResponse().getContentAsString()).path("token").asText();
     }
 }

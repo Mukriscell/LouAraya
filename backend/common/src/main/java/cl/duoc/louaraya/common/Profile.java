@@ -16,16 +16,46 @@ public record Profile(
         this(id, name, alias, role, avatar, contact, notificationsEnabled, preferredCategory, null);
     }
 
-    public enum Role { CLIENT, ADMIN }
+    public enum Role { CLIENT, ADMIN, CATALOG_MANAGER, STOCK_MANAGER }
+
+    public boolean isAdmin() {
+        return role == Role.ADMIN;
+    }
+
+    public boolean canManageCatalog() {
+        return isAdmin() || role == Role.CATALOG_MANAGER;
+    }
+
+    public boolean canManageStock() {
+        return isAdmin() || role == Role.STOCK_MANAGER;
+    }
+
+    public boolean canAccessRequests() {
+        return isAdmin() || role == Role.CLIENT;
+    }
+
+    public void requireCatalogManager() {
+        require(canManageCatalog());
+    }
+
+    public void requireStockManager() {
+        require(canManageStock());
+    }
+
+    public void requireRequestAccess() {
+        require(canAccessRequests());
+    }
 
     public void requireAdmin() {
-        if (role != Role.ADMIN) {
-            throw ApiFailure.forbidden();
-        }
+        require(isAdmin());
     }
 
     public void requireClient() {
-        if (role != Role.CLIENT) {
+        require(role == Role.CLIENT);
+    }
+
+    private static void require(boolean allowed) {
+        if (!allowed) {
             throw ApiFailure.forbidden();
         }
     }

@@ -56,9 +56,9 @@ class TallerController {
     @PutMapping(value = "/products/{id}/photo", consumes = MediaType.IMAGE_JPEG_VALUE)
     Product uploadPhoto(@RequestHeader(value = AUTHORIZATION, required = false) String auth,
                         @PathVariable long id, HttpServletRequest request) throws IOException {
-        Profile admin = actor(auth);
-        admin.requireAdmin();
-        return catalog.updatePhoto(admin, id, JpegPhoto.read(request.getInputStream()));
+        Profile actor = actor(auth);
+        actor.requireCatalogManager();
+        return catalog.updatePhoto(actor, id, JpegPhoto.read(request.getInputStream()));
     }
 
     @PostMapping("/products")
@@ -135,9 +135,7 @@ class TallerController {
 
     @GetMapping("/stock-movements")
     List<StockMovement> movements(@RequestHeader(value = AUTHORIZATION, required = false) String auth) {
-        Profile actor = actor(auth);
-        actor.requireAdmin();
-        return requests.movements(actor);
+        return requests.movements(actor(auth));
     }
 
     @GetMapping("/collections")

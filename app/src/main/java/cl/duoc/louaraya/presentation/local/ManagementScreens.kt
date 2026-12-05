@@ -21,13 +21,22 @@ import cl.duoc.louaraya.presentation.common.formatCm
 
 @Composable
 internal fun ProductManagementScreen(snapshot: LocalSnapshot, storage: ProductImageStorage, open: (String) -> Unit) {
+    val role = requireNotNull(snapshot.profile).role
     var query by rememberSaveable { mutableStateOf("") }
     Page {
-        Intro("Catálogo del taller", "Las piezas del taller.")
-        Action("Crear producto") { open("edit-product/0") }
+        if (role.canManageCatalog) {
+            Intro("Catálogo del taller", "Las piezas del taller.")
+            Action("Crear producto") { open("edit-product/0") }
+        } else {
+            Intro("Bodega del taller", "Existencias por pieza.")
+        }
         Field("Buscar productos", query, { query = it }, search = true)
-        val filtered = snapshot.products.filter { it.name.contains(query, true) }
-        if (filtered.isEmpty()) StateContent("Sin piezas por aquí.", "Crea tu primera pieza o prueba con otro nombre.", action = if (query.isNotEmpty()) "Limpiar búsqueda" else null) { query = "" }
+        val filtered = snapshot.products.filter { (role.canManageCatalog || it.active) && it.name.contains(query.trim(), true) }
+        if (filtered.isEmpty()) StateContent(
+            "Sin piezas por aquí.",
+            if (role.canManageCatalog) "Crea una pieza o prueba con otro nombre." else "Prueba con otro nombre.",
+            action = if (query.isNotEmpty()) "Limpiar búsqueda" else null
+        ) { query = "" }
         filtered.forEach { product -> Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 ProductImage(product.id, product.imageReference, storage, Modifier.width(80.dp).height(100.dp).clip(RoundedCornerShape(12.dp)).clickable { open("product/${product.id}") }, product.name)
@@ -35,17 +44,26 @@ internal fun ProductManagementScreen(snapshot: LocalSnapshot, storage: ProductIm
                     Text(product.name, style = MaterialTheme.typography.labelLarge)
                     Text("${priceLabel(product.price)} · ${if (product.active) "Activo" else "Desactivado"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     Text("Bodega: ${product.stock} ${if (product.stock == 1) "unidad" else "unidades"}", style = MaterialTheme.typography.bodySmall, color = if (product.stock == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
-                    TextButton(onClick = { open("edit-product/${product.id}") }) { Text("Editar ficha") }
-                    TextButton(onClick = { open("stock/${product.id}") }, enabled = !LocalBusy.current) { Text("Gestionar stock") }
+                    if (role.canManageCatalog) TextButton(onClick = { open("edit-product/${product.id}") }) { Text("Editar ficha") }
+                    if (role.canManageStock) TextButton(onClick = { open("stock/${product.id}") }, enabled = !LocalBusy.current) { Text("Gestionar stock") }
                 }
-                DesignIconButton(R.drawable.la_camera, "Editar fotografía: ${product.name}") { open("image/${product.id}") }
+                if (role.canManageCatalog) {
+                    DesignIconButton(R.drawable.la_camera, "Editar fotografía: ${product.name}") { open("image/${product.id}") }
+                }
             }
         } }
     }
 }
 
 @Composable
-internal fun ProductEditorScreen(product: Product?, vm: LocalAppViewModel, done: () -> Unit, open: (String) -> Unit, storage: ProductImageStorage? = null) {
+internal fun ProductEditorScreen(
+    product: Product?,
+    vm: LocalAppViewModel,
+    done: () -> Unit,
+    open: (String) -> Unit,
+    storage: ProductImageStorage,
+    canManageStock: Boolean
+) {
     var name by rememberSaveable { mutableStateOf(product?.name.orEmpty()) }; var description by rememberSaveable { mutableStateOf(product?.description.orEmpty()) }; var width by rememberSaveable { mutableStateOf(product?.widthCm?.let(::formatCm).orEmpty()) }; var length by rememberSaveable { mutableStateOf(product?.lengthCm?.let(::formatCm).orEmpty()) }; var material by rememberSaveable { mutableStateOf(product?.material.orEmpty()) }; var price by rememberSaveable { mutableStateOf(product?.price?.toString().orEmpty()) }; var category by rememberSaveable { mutableStateOf(product?.campaignCategory?.name ?: CampaignCategory.INTERIOR_DECORATION.name) }; var availability by rememberSaveable { mutableStateOf(product?.availability ?: "AVAILABLE") }; var active by rememberSaveable { mutableStateOf(product?.active ?: true) }
     var confirmDeactivation by rememberSaveable { mutableStateOf(false) }
     val state by vm.uiState.collectAsState()
@@ -55,8 +73,10 @@ internal fun ProductEditorScreen(product: Product?, vm: LocalAppViewModel, done:
         Intro(if (state.fieldErrors.isEmpty()) "Una pieza con tu sello" else "Antes de publicar", if (state.fieldErrors.isNotEmpty()) "Revisa los datos\nde tu pieza." else product?.name ?: "Un nuevo diseño.")
         if (product != null) {
             ProductImage(product.id, product.imageReference, storage, Modifier.fillMaxWidth().height(144.dp).clip(RoundedCornerShape(16.dp)), product.name)
-            SecondaryAction("Cambiar fotografía") { open("image/${product.id}") }
-            DesignRow("Bodega", "${product.stock} unidades", "Gestionar stock") { open("stock/${product.id}") }
+            DesignRow("Fotografía de la pieza", "Cámara o galería", "Editar fotografía", R.drawable.la_camera) { open("image/${product.id}") }
+            if (canManageStock) {
+                DesignRow("Bodega", "${product.stock} unidades", "Gestionar stock") { open("stock/${product.id}") }
+            }
         }
         FormField(vm, "name", "Nombre del diseño", name, { name = it }); FormField(vm, "description", "Descripción ornamental", description, { description = it }, multiline = true)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.weight(1f)) { FormField(vm, "width", "Ancho · cm", width, { width = it }, number = true) }; Box(Modifier.weight(1f)) { FormField(vm, "length", "Largo · cm", length, { length = it }, number = true) } }
@@ -66,7 +86,6 @@ internal fun ProductEditorScreen(product: Product?, vm: LocalAppViewModel, done:
         Choices(listOf("AVAILABLE", "MADE_TO_ORDER"), availability, { if (it == "AVAILABLE") "Disponible" else "A pedido" }) { availability = it }
         Row(verticalAlignment = Alignment.CenterVertically) { Text("Publicar en catálogo", Modifier.weight(1f)); Switch(active, { active = it }, enabled = !LocalBusy.current) }
         if (product != null) {
-            DesignRow("Fotografía de la pieza", "Cámara o galería", "Editar fotografía", R.drawable.la_camera) { open("image/${product.id}") }
             Note("La desactivación conserva la fotografía y las solicitudes anteriores.")
             if (product.active) SecondaryAction("Dar de baja") { confirmDeactivation = true }
         }
@@ -84,7 +103,8 @@ internal fun ProductEditorScreen(product: Product?, vm: LocalAppViewModel, done:
 }
 
 @Composable
-internal fun CampaignManagementScreen(snapshot: LocalSnapshot, open: (String) -> Unit) {
+internal fun CollectionManagementScreen(snapshot: LocalSnapshot, open: (String) -> Unit) {
+    val canManageCampaigns = snapshot.profile?.role == UserRole.ADMIN
     Page {
         if (snapshot.collections.isEmpty()) Intro("Agrupa tus ideas", "Tu primera colección\nestá por comenzar.", "Reúne piezas del catálogo para contar una historia en común.")
         else Intro("Historias en común", "Historias para compartir.")
@@ -94,13 +114,15 @@ internal fun CampaignManagementScreen(snapshot: LocalSnapshot, open: (String) ->
             DesignRow(collection.name, "${collection.productIds.size} piezas · ${collection.description}", "Editar colección") { open("edit-collection/${collection.id}") }
             SecondaryAction("Ver piezas de la colección") { open("collection/${collection.id}") }
         }
-        Text("Campañas", style = MaterialTheme.typography.titleLarge)
-        Action("Crear campaña", enabled = snapshot.collections.isNotEmpty()) { open("edit-campaign/0") }
-        if (snapshot.collections.isEmpty()) Note("Crea una colección antes de preparar una campaña.")
-        snapshot.campaigns.forEach { campaign ->
-            DesignRow(campaign.name, "${campaign.startsOn} — ${campaign.endsOn}", "${if (campaign.published) "Publicada" else "Borrador"} · Editar campaña", R.drawable.la_megaphone) { open("edit-campaign/${campaign.id}") }
-            Text("Destinatarios: ${campaign.targetCategory?.displayName ?: "Todos los clientes suscritos"}", style = MaterialTheme.typography.bodySmall)
-            SecondaryAction("Ver resultados: ${campaign.name}") { open("campaign-results/${campaign.id}") }
+        if (canManageCampaigns) {
+            Text("Campañas", style = MaterialTheme.typography.titleLarge)
+            Action("Crear campaña", enabled = snapshot.collections.isNotEmpty()) { open("edit-campaign/0") }
+            if (snapshot.collections.isEmpty()) Note("Crea una colección antes de preparar una campaña.")
+            snapshot.campaigns.forEach { campaign ->
+                DesignRow(campaign.name, "${campaign.startsOn} — ${campaign.endsOn}", "${if (campaign.published) "Publicada" else "Borrador"} · Editar campaña", R.drawable.la_megaphone) { open("edit-campaign/${campaign.id}") }
+                Text("Destinatarios: ${campaign.targetCategory?.displayName ?: "Todos los clientes suscritos"}", style = MaterialTheme.typography.bodySmall)
+                SecondaryAction("Ver resultados: ${campaign.name}") { open("campaign-results/${campaign.id}") }
+            }
         }
     }
 }

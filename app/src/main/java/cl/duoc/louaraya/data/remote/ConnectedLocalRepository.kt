@@ -16,6 +16,7 @@ import cl.duoc.louaraya.domain.model.UserProfile
 import cl.duoc.louaraya.domain.model.UserRole
 import cl.duoc.louaraya.domain.repository.ConnectedBusinessRepository
 import cl.duoc.louaraya.domain.repository.LocalRepository
+import cl.duoc.louaraya.domain.repository.PasswordRecoveryRepository
 import cl.duoc.louaraya.domain.repository.ProductRepository
 import cl.duoc.louaraya.domain.usecase.FormValidationException
 import cl.duoc.louaraya.domain.usecase.QuotationDetails
@@ -49,7 +50,7 @@ internal class ConnectedLocalRepository(
     private val campaignPreferencesChanged: (UserProfile) -> Unit = {},
     private val readProductUpload: suspend (String) -> ByteArray? = { null },
     private val readAvatarUpload: suspend (String) -> ByteArray? = { null }
-) : ConnectedBusinessRepository, LocalRepository by local {
+) : ConnectedBusinessRepository, PasswordRecoveryRepository, LocalRepository by local {
     private data class State(
         val session: ConnectedSession? = null,
         val snapshot: LocalSnapshot = LocalSnapshot(),
@@ -126,6 +127,17 @@ internal class ConnectedLocalRepository(
         identity.register(Registration(name, alias, password, avatar, contact))
     })
 
+    override suspend fun createRecoveryCode(): String {
+        val account = requireNotNull(state.session) { "Inicia sesión para continuar." }
+        val response = call { identity.recoveryCode(account.authorization) }
+        check(state.session == account) { "La sesión cambió. Vuelve a entrar a tu perfil." }
+        return checkNotNull(response.code) { "El servidor no entregó un código válido." }
+    }
+
+    override suspend fun resetPassword(alias: String, recoveryCode: String, newPassword: String) {
+        call { identity.resetPassword(PasswordReset(alias, recoveryCode, newPassword)) }
+    }
+
     override suspend fun registerWithPhoto(name: String, alias: String, password: String, avatar: Int, contact: String, photoReference: String): UserProfile {
         val photo = encodeAvatar(photoReference)
         return activate(call { identity.register(Registration(name, alias, password, avatar, contact, photo)) })
@@ -182,9 +194,11 @@ internal class ConnectedLocalRepository(
                 val profile = checkNotNull(snapshot.profile)
                 check(profile.id == account.userId) { "El servidor devolvió datos de otra sesión." }
                 snapshot.copy(
-                    requests = snapshot.requests.filter { profile.role == UserRole.ADMIN || it.ownerId == account.userId },
+                    requests = snapshot.requests.filter {
+                        profile.role.canViewRequests && (profile.role == UserRole.ADMIN || it.ownerId == account.userId)
+                    },
                     notices = snapshot.notices.filter { it.userId == account.userId },
-                    stockMovements = snapshot.stockMovements.takeIf { profile.role == UserRole.ADMIN }.orEmpty()
+                    stockMovements = snapshot.stockMovements.takeIf { profile.role.canManageStock }.orEmpty()
                 )
             }
             val accepted = synchronized(stateLock) {

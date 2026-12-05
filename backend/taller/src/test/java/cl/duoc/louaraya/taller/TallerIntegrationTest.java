@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -19,6 +20,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.StreamSupport;
 import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,6 +44,8 @@ class TallerIntegrationTest {
     private static final String CLIENT = "Bearer client";
     private static final String OTHER = "Bearer other";
     private static final String ADMIN = "Bearer admin";
+    private static final String CATALOG_MANAGER = "Bearer catalog";
+    private static final String STOCK_MANAGER = "Bearer stock";
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @MockitoBean IdentityClient identities;
@@ -54,6 +58,8 @@ class TallerIntegrationTest {
         when(identities.requireProfile(CLIENT)).thenReturn(profile(1, Profile.Role.CLIENT, "WEDDINGS"));
         when(identities.requireProfile(OTHER)).thenReturn(profile(3, Profile.Role.CLIENT, null));
         when(identities.requireProfile(ADMIN)).thenReturn(profile(2, Profile.Role.ADMIN, null));
+        when(identities.requireProfile(CATALOG_MANAGER)).thenReturn(profile(4, Profile.Role.CATALOG_MANAGER, null));
+        when(identities.requireProfile(STOCK_MANAGER)).thenReturn(profile(5, Profile.Role.STOCK_MANAGER, null));
         when(identities.requireProfile(null)).thenThrow(ApiFailure.unauthorized());
     }
 
@@ -203,6 +209,121 @@ class TallerIntegrationTest {
         mvc.perform(delete("/push/devices/device-1").header("Authorization", CLIENT)).andExpect(status().isNoContent());
         mvc.perform(delete("/push/devices/device-2").header("Authorization", OTHER)).andExpect(status().isNoContent());
         perform(put("/favorites/collections/1"), CLIENT, Map.of("selected", false)).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void catalogManagerMaintainsProductsPhotosAndCollectionsWithoutStockOrCampaignAccess() throws Exception {
+        long productId = body(perform(post("/products"), CATALOG_MANAGER, product("Tapiz del catálogo"))
+                .andExpect(status().isCreated()).andReturn()).path("id").asLong();
+        perform(patch("/products/{id}", productId), CATALOG_MANAGER, Map.of("price", 18000))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.price").value(18000));
+
+        byte[] photo;
+        try (var input = new ClassPathResource("demo-photos/tapiz_aurora.jpg").getInputStream()) {
+            photo = input.readAllBytes();
+        }
+        mvc.perform(put("/products/{id}/photo", productId).header("Authorization", CATALOG_MANAGER)
+                        .contentType(MediaType.IMAGE_JPEG).content(photo))
+                .andExpect(status().isOk());
+
+        long collectionId = createCollection(CATALOG_MANAGER, "Catálogo gestionado", List.of(productId));
+        perform(patch("/collections/{id}", collectionId), CATALOG_MANAGER,
+                Map.of("name", "Catálogo actualizado", "productIds", List.of(productId)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Catálogo actualizado"));
+
+        mvc.perform(delete("/products/{id}", productId).header("Authorization", CATALOG_MANAGER))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/products/{id}/photo", productId).header("Authorization", CATALOG_MANAGER))
+                .andExpect(status().isOk()).andExpect(content().bytes(photo));
+        mvc.perform(get("/products/{id}/photo", productId).header("Authorization", CLIENT))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/products/{id}", productId).header("Authorization", STOCK_MANAGER))
+                .andExpect(status().isNotFound());
+
+        mvc.perform(get("/stock-movements").header("Authorization", CATALOG_MANAGER)).andExpect(status().isForbidden());
+        perform(post("/products/{id}/stock-movements", productId), CATALOG_MANAGER,
+                Map.of("quantity", 1, "type", "ENTRY", "idempotencyKey", "stock-no-catalog"))
+                .andExpect(status().isForbidden());
+        perform(post("/campaigns"), CATALOG_MANAGER, Map.of("name", "Campaña no autorizada"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/requests").header("Authorization", CATALOG_MANAGER)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void stockManagerOperatesLedgerButCannotEditCatalogOrFulfillRequests() throws Exception {
+        long productId = createProduct("Pieza de inventario");
+        long requestId = createRequest(productId, "purchase-stock-manager", 1);
+
+        long movementId = body(perform(post("/products/{id}/stock-movements", productId), STOCK_MANAGER,
+                Map.of("quantity", 3, "type", "ENTRY", "idempotencyKey", "entry-stock-manager"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.stockAfter").value(3))
+                .andReturn()).path("id").asLong();
+        mvc.perform(get("/stock-movements").header("Authorization", STOCK_MANAGER))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[?(@.id == " + movementId + ")]").isNotEmpty());
+        mvc.perform(get("/snapshot").header("Authorization", STOCK_MANAGER))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.profile.role").value("STOCK_MANAGER"))
+                .andExpect(jsonPath("$.stockMovements[?(@.id == " + movementId + ")]").isNotEmpty())
+                .andExpect(jsonPath("$.requests").isEmpty()).andExpect(jsonPath("$.campaigns").isEmpty());
+        mvc.perform(get("/snapshot").header("Authorization", CATALOG_MANAGER))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.stockMovements").isEmpty())
+                .andExpect(jsonPath("$.requests").isEmpty());
+
+        perform(post("/products"), STOCK_MANAGER, product("Pieza sin permiso")).andExpect(status().isForbidden());
+        perform(patch("/products/{id}", productId), STOCK_MANAGER, Map.of("price", 10)).andExpect(status().isForbidden());
+        mvc.perform(delete("/products/{id}", productId).header("Authorization", STOCK_MANAGER))
+                .andExpect(status().isForbidden());
+        perform(post("/collections"), STOCK_MANAGER, Map.of("name", "No permitida", "productIds", List.of()))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/campaigns").header("Authorization", STOCK_MANAGER)).andExpect(status().isForbidden());
+        mvc.perform(get("/requests/{id}", requestId).header("Authorization", STOCK_MANAGER)).andExpect(status().isForbidden());
+        perform(patch("/requests/{id}/status", requestId), STOCK_MANAGER, Map.of("status", "DELIVERED"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/requests/{id}", requestId).header("Authorization", CLIENT))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING"));
+    }
+
+    @Test
+    void collectionsKeepEmptyRowsAndSortMembersWithoutExposingInactiveProducts() throws Exception {
+        long first = createProduct("Pieza primera del grupo");
+        long archived = createProduct("Pieza archivada del grupo");
+        long last = createProduct("Pieza última del grupo");
+        long full = createCollection(ADMIN, "Colección con miembros", List.of(last, archived, first, first));
+        long archivedOnly = createCollection(ADMIN, "Colección solo archivados", List.of(archived));
+        long empty = createCollection(ADMIN, "Colección sin miembros", List.of());
+        mvc.perform(delete("/products/{id}", archived).header("Authorization", ADMIN))
+                .andExpect(status().isNoContent());
+
+        JsonNode client = body(mvc.perform(get("/collections").header("Authorization", CLIENT))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(ids(client)).isSorted();
+        assertThat(memberIds(client, full)).containsExactly(first, last);
+        assertThat(memberIds(client, archivedOnly)).isEmpty();
+        assertThat(memberIds(client, empty)).isEmpty();
+
+        for (String token : List.of(ADMIN, CATALOG_MANAGER)) {
+            JsonNode managers = body(mvc.perform(get("/collections").header("Authorization", token))
+                    .andExpect(status().isOk()).andReturn());
+            assertThat(ids(managers)).isSorted();
+            assertThat(memberIds(managers, full)).containsExactly(first, archived, last);
+            assertThat(memberIds(managers, archivedOnly)).containsExactly(archived);
+            assertThat(memberIds(managers, empty)).isEmpty();
+        }
+    }
+
+    private long createCollection(String actor, String name, List<Long> productIds) throws Exception {
+        return body(perform(post("/collections"), actor, Map.of("name", name, "productIds", productIds))
+                .andExpect(status().isCreated()).andReturn()).path("id").asLong();
+    }
+
+    private static List<Long> ids(JsonNode array) {
+        return StreamSupport.stream(array.spliterator(), false).map(item -> item.path("id").asLong()).toList();
+    }
+
+    private static List<Long> memberIds(JsonNode collections, long collectionId) {
+        JsonNode collection = StreamSupport.stream(collections.spliterator(), false)
+                .filter(item -> item.path("id").asLong() == collectionId).findFirst().orElseThrow();
+        return StreamSupport.stream(collection.path("productIds").spliterator(), false)
+                .map(JsonNode::asLong).toList();
     }
 
     private long createProduct(String name) throws Exception {

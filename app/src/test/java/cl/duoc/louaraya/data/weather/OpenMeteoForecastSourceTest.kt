@@ -99,17 +99,36 @@ class OpenMeteoForecastSourceTest {
         assertEquals(Unavailable(Reason.SERVICE_ERROR), source { throw IOException("Offline") }.load(event.copy(date = "")))
     }
 
-    private fun source(responseFor: (Request) -> Response): OpenMeteoForecastSource {
+    @Test
+    fun connectedForecastUsesTheGatewayForFairDatesAndThePublicApiForVenueReference() = runTest {
+        val hosts = mutableListOf<String>()
+        val respond: (Request) -> Response = { request ->
+            hosts += request.url().host()
+            json(request, "{}")
+        }
+        val gateway = api("https://gateway.example/", respond)
+        val public = api("https://api.open-meteo.com/", respond)
+        val forecast = OpenMeteoForecastSource(gateway, public) { now }
+
+        forecast.load(event)
+        forecast.load(event.copy(date = "2026-12-30"))
+
+        assertEquals(listOf("gateway.example", "api.open-meteo.com"), hosts)
+    }
+
+    private fun source(responseFor: (Request) -> Response): OpenMeteoForecastSource =
+        OpenMeteoForecastSource(api("https://api.open-meteo.com/", responseFor)) { now }
+
+    private fun api(address: String, responseFor: (Request) -> Response): OpenMeteoApi {
         val http = OkHttpClient.Builder()
             .addInterceptor(Interceptor { chain -> responseFor(chain.request()) })
             .build()
-        val api = Retrofit.Builder()
-            .baseUrl("https://api.open-meteo.com/")
+        return Retrofit.Builder()
+            .baseUrl(address)
             .client(http)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(OpenMeteoApi::class.java)
-        return OpenMeteoForecastSource(api) { now }
     }
 
     private fun json(request: Request, body: String, code: Int = 200): Response = Response.Builder()

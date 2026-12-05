@@ -1,5 +1,7 @@
 package cl.duoc.louaraya.domain.usecase
 
+import java.util.Locale
+
 class FormValidationException(val fields: Map<String, String>) : IllegalArgumentException(fields.values.first())
 
 internal fun fieldRequire(valid: Boolean, field: String, message: String) {
@@ -15,6 +17,17 @@ object FormValidation {
     }
     const val REGISTRATION_PASSWORD_HINT = "Entre 8 y 20 caracteres, con al menos una mayúscula, un número y un carácter especial (por ejemplo, !, @ o #)."
     private val passwordSymbol = Regex("[\\p{P}\\p{S}]")
+    private val accountAliasPattern = Regex("[a-z0-9._-]{3,40}")
+
+    internal fun accountAlias(alias: String): String {
+        val normalized = alias.trim().lowercase(Locale.ROOT)
+        fieldRequire(
+            normalized.matches(accountAliasPattern),
+            "alias",
+            "El nombre de usuario debe tener 3–40 letras, números, puntos o guiones."
+        )
+        return normalized
+    }
 
     fun registrationPassword(password: String) {
         fieldRequire(password.length in 8..20, "password", "La contraseña debe tener entre 8 y 20 caracteres.")

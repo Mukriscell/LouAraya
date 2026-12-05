@@ -13,6 +13,7 @@ import cl.duoc.louaraya.data.remote.IdentityApi
 import cl.duoc.louaraya.data.remote.WorkshopApi
 import cl.duoc.louaraya.data.remote.connectionDigest
 import cl.duoc.louaraya.domain.usecase.LocalUseCases
+import cl.duoc.louaraya.domain.usecase.PasswordRecovery
 import android.content.Context
 import androidx.room.Room
 import cl.duoc.louaraya.data.local.LouArayaDatabase
@@ -107,6 +108,7 @@ class AppContainer(context: Context) {
         CampaignPush(appContext, scope, repository, AndroidSystemNotifications(appContext))
     }
     val localUseCases: LocalUseCases by lazy { LocalUseCases(connectedRepository ?: roomRepository) }
+    internal val passwordRecovery by lazy { connectedRepository?.let(::PasswordRecovery) }
     internal val localNotificationCoordinator by lazy {
         LocalNotificationCoordinator(
             snapshots = { localUseCases.observeSnapshots() },
@@ -141,7 +143,7 @@ class AppContainer(context: Context) {
     }
 
     val updateProductImageUseCase: UpdateProductImageUseCase by lazy {
-        UpdateProductImageUseCase(productRepository, productImageStorage) { localUseCases.requireAdministrator() }
+        UpdateProductImageUseCase(productRepository, productImageStorage) { localUseCases.requireCatalogManager() }
     }
 
     private val commercialRequestRepository: CommercialRequestRepository by lazy {

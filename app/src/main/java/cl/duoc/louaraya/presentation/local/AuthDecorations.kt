@@ -43,7 +43,12 @@ internal fun AuthTopBar(route: String, back: () -> Unit) {
             }
         } else Row(Modifier.widthIn(max = 600.dp).fillMaxWidth().heightIn(min = 62.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             DesignIconButton(R.drawable.la_arrow_left, "Volver", onClick = back)
-            Text(if (route == "login") "Iniciar sesión" else "Crear cuenta", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            val title = when (route) {
+                "login" -> "Iniciar sesión"
+                "password-recovery" -> "Recuperar acceso"
+                else -> "Crear cuenta"
+            }
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             Spacer(Modifier.width(48.dp))
         }
     }

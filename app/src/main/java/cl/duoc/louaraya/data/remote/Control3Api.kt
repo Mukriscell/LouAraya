@@ -29,6 +29,8 @@ import retrofit2.http.Streaming
 
 internal data class Credentials(val alias: String, val password: String)
 internal data class Registration(val name: String, val alias: String, val password: String, val avatar: Int, val contact: String, val avatarPhoto: String? = null)
+internal class PasswordReset(val alias: String, val recoveryCode: String, val newPassword: String)
+internal class RecoveryCodeResponse(val code: String?)
 internal data class AccountResponse(val token: String, val profile: UserProfile)
 internal data class BackendHealth(val status: String)
 internal data class ProfileChanges(
@@ -42,6 +44,8 @@ internal interface IdentityApi {
     @POST("auth/login") suspend fun login(@Body credentials: Credentials): AccountResponse
     @POST("auth/register") suspend fun register(@Body registration: Registration): AccountResponse
     @POST("auth/logout") suspend fun logout(@Header("Authorization") authorization: String)
+    @POST("auth/recovery-code") suspend fun recoveryCode(@Header("Authorization") authorization: String): RecoveryCodeResponse
+    @POST("auth/reset-password") suspend fun resetPassword(@Body request: PasswordReset)
     @PATCH("profiles/me") suspend fun updateProfile(@Header("Authorization") authorization: String, @Body changes: ProfileChanges): UserProfile
     @Streaming @GET("profiles/me/photo") suspend fun profilePhoto(@Header("Authorization") authorization: String): ResponseBody
 }
