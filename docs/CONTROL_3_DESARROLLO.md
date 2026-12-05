@@ -40,6 +40,10 @@ El APK firmado recibió un aviso real de campaña con el proceso cliente detenid
 
 JaCoCo mide las líneas de casos de uso, repositorios, seguridad, mapeo, integración remota, pronóstico, ViewModels y lógica de avisos. El reporte se guarda en `app/build/reports/jacoco/reportControl3LogicCoverage/`. La comprobación falla si la cobertura del conjunto es inferior al 80 %. Las pruebas instrumentadas verifican las pantallas Compose y los servicios de entrega de Android.
 
+En la ejecución documentada, pasaron **247 pruebas unitarias de Android** en JUnit Platform. JaCoCo midió **81,17 % de cobertura de líneas** en la lógica evaluada (1.651 de 2.034 líneas).
+
+![247 pruebas aprobadas en JUnit Platform y 81,17 % de cobertura de líneas en JaCoCo](evidencias/cobertura-android-lineas.png)
+
 Para verificar el recorrido conectado, instala los dos APK de depuración compilados con las URL anteriores y ejecuta la clase optativa contra el backend de prueba:
 
 ```powershell
@@ -91,7 +95,7 @@ La revisión pasó tres pruebas en un Motorola Edge 50 Fusion con Android 16. La
 | IE 3.1.2 · Microservicios | 15 % | Nueve pruebas de Spring Boot aprobadas. `backend/verify-postgres.ps1` verificó el CRUD, los permisos, los reintentos y un único descuento de stock. PostgreSQL conservó la baja de la pieza y la solicitud entregada tras reiniciar Taller. |
 | IE 3.1.3 · CRUD conectado | 15 % | `Control3ConnectedDeviceTest` recorre alta, edición y baja, ingreso de cinco unidades, compra de dos, confirmación y entrega. Comprueba saldo de tres unidades, un único movimiento y aislamiento entre cuentas. |
 | IE 3.1.4 · API externa | 15 % | Retrofit consulta Open-Meteo y muestra temperaturas y probabilidad de lluvia en la ficha de Ferias. El APK firmado comprobó el pronóstico en vivo para una feria próxima y el pronóstico de hoy para la ubicación de una feria pasada. Las pruebas ejercitan la consulta por fecha y el manejo de errores. |
-| IE 3.2.1 · Pruebas unitarias | 15 % | Pasaron 245 pruebas JVM. JaCoCo midió 1608 de 1980 líneas de lógica Android (81,21 %) y `verifyControl3LogicCoverage` aprobó el umbral del 80 %. |
+| IE 3.2.1 · Pruebas unitarias | 15 % | Pasaron 247 pruebas unitarias de Android. JaCoCo midió 1.651 de 2.034 líneas de lógica Android (81,17 %) y se superó el umbral del 80 %. Ver [Pruebas y cobertura](#pruebas-y-cobertura). |
 | IE 3.3.1 · APK firmado | 10 % | El APK release usa el JKS académico. `apksigner` valida la firma v2 y `keytool` identifica el mismo certificado en el almacén. |
 | IE 3.3.2 · GitHub y Trello | 15 % | El repositorio de origen es público. La rama `codex/control-3` reúne los commits de la revisión. El [registro de Trello](evidencias/CONTROL_3_TRELLO.md) vincula las tareas del desarrollo individual de Lucas Vasquez con esos commits y los resultados de pruebas. |
 
