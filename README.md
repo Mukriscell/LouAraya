@@ -150,13 +150,19 @@ El [contrato completo del backend](backend/README.md#api) documenta los métodos
 
 La última orden requiere un teléfono o emulador de prueba y puede crear cuentas, fotografías y solicitudes ficticias en esa instalación. Los reportes se generan en `app/build/reports/`. Consulta los [resultados del Control 3](docs/CONTROL_3_DESARROLLO.md#evidencia-para-la-pauta-del-encargo).
 
-### Cobertura de las pruebas unitarias Android
+### Resultados de las pruebas unitarias Android
 
-En la versión 1.3 para la EFT pasaron **251 pruebas Android** ejecutadas en **JUnit Platform** (JUnit 4 mediante Vintage y Kotest). JaCoCo midió **81,03 % de cobertura de líneas** en la lógica evaluada, equivalente a 1.704 de 2.103 líneas. Pasaron también las **19 pruebas del backend**.
+La suite completa ejecutada con **JUnit Platform** registró **255 pruebas aprobadas, 0 fallos y 0 omitidas**.
 
-![EFT LouAraya 1.3. JUnit Platform, 251 pruebas aprobadas. JaCoCo, 81,03 % de cobertura de líneas.](docs/evidencias/cobertura-android-eft.png)
+![Captura del informe de Gradle abierto en el navegador con 255 pruebas, 0 fallos, 0 omitidas y un 100 % de éxito](docs/evidencias/junit-android-captura.png)
 
-Consulta un [ejemplo de prueba JUnit 4](app/src/test/java/cl/duoc/louaraya/data/weather/OpenMeteoForecastSourceTest.kt). El resultado de las pruebas se guarda en `app/build/reports/tests/testDebugUnitTest/index.html`.
+El informe incluye el detalle por clase y por prueba. Para navegar por él con sus estilos, descarga el repositorio como ZIP y abre `docs/evidencias/junit-android/index.html` en el navegador. [Informe HTML de Gradle](docs/evidencias/junit-android/index.html)
+
+El repositorio incluye pruebas de fechas, coordenadas y recuperación ante errores del servidor. [Ejemplo en JUnit 4](app/src/test/java/cl/duoc/louaraya/data/weather/OpenMeteoForecastSourceTest.kt)
+
+### Cobertura de líneas en Android
+
+En la misma ejecución, JaCoCo midió **81,40 % de cobertura de líneas** en la lógica evaluada. Se cubrieron **1.737 de 2.134 líneas**.
 
 Para reproducir la medición desde la raíz del proyecto en PowerShell, ejecuta el siguiente comando, que corre las pruebas unitarias y verifica el umbral del 80 % de cobertura de líneas.
 
@@ -164,7 +170,7 @@ Para reproducir la medición desde la raíz del proyecto en PowerShell, ejecuta 
 .\gradlew.bat :app:verifyControl3LogicCoverage '-PlouArayaCoverage=true'
 ```
 
-Abre `app/build/reports/jacoco/reportControl3LogicCoverage/html/index.html` para ver el informe.
+Gradle guarda el informe de pruebas en `app/build/reports/tests/testDebugUnitTest/index.html` y el informe de cobertura en `app/build/reports/jacoco/reportControl3LogicCoverage/html/index.html`.
 
 ## Documentación
 
