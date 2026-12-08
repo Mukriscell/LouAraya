@@ -52,6 +52,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import cl.duoc.louaraya.R
 import cl.duoc.louaraya.data.weather.OpenMeteoForecastSource
 import cl.duoc.louaraya.domain.model.FairEvent
@@ -60,6 +61,7 @@ import cl.duoc.louaraya.domain.model.FairForecastResult.Period
 import cl.duoc.louaraya.domain.model.FairForecastResult.Reason
 import cl.duoc.louaraya.domain.model.FairForecastSource
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -326,10 +328,16 @@ private fun FairEventWeather(
     source: FairForecastSource,
     refreshConnectivity: () -> Unit
 ) {
+    val owner = LocalLifecycleOwner.current
     var attempt by remember(event) { mutableIntStateOf(0) }
     var result by remember(event, online, source, attempt) { mutableStateOf<FairForecastResult?>(null) }
-    LaunchedEffect(event, online, source, attempt) {
-        if (online) result = source.load(event)
+    LaunchedEffect(event, online, source, attempt, owner) {
+        if (online) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            result = null
+            source.observeAvailability().collectLatest { available ->
+                result = if (available) source.load(event) else FairForecastResult.Unavailable(Reason.SERVICE_ERROR)
+            }
+        }
     }
 
     Column(

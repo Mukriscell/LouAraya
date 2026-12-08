@@ -8,6 +8,11 @@ import cl.duoc.louaraya.domain.model.FairForecastResult.Reason
 import cl.duoc.louaraya.domain.model.FairForecastSource
 import com.google.gson.JsonParseException
 import com.google.gson.annotations.SerializedName
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import retrofit2.Response
 import retrofit2.Retrofit
@@ -35,6 +40,11 @@ internal interface OpenMeteoApi {
     ): Response<OpenMeteoResponse>
 }
 
+internal interface ConnectedForecastApi : OpenMeteoApi {
+    @GET("v1/forecast/health")
+    suspend fun health(): Response<Unit>
+}
+
 internal data class OpenMeteoResponse(val daily: OpenMeteoDaily?)
 
 internal data class OpenMeteoDaily(
@@ -58,9 +68,27 @@ internal data class OpenMeteoDaily(
 
 internal class OpenMeteoForecastSource(
     private val api: OpenMeteoApi,
-    private val referenceApi: OpenMeteoApi = api,
     private val now: () -> Long = System::currentTimeMillis
 ) : FairForecastSource {
+    override fun observeAvailability(): Flow<Boolean> {
+        val connected = api as? ConnectedForecastApi ?: return super.observeAvailability()
+        return flow {
+            while (true) {
+                val available = try {
+                    withTimeoutOrNull(2_500) {
+                        val response = connected.health()
+                        response.errorBody()?.close()
+                        response.isSuccessful
+                    } == true
+                } catch (_: IOException) {
+                    false
+                }
+                emit(available)
+                delay(5_000)
+            }
+        }.distinctUntilChanged()
+    }
+
     override suspend fun load(event: FairEvent): FairForecastResult {
         if (event.latitude !in -90.0..90.0 || event.longitude !in -180.0..180.0) {
             return unavailable(Reason.INVALID_LOCATION)
@@ -73,10 +101,9 @@ internal class OpenMeteoForecastSource(
         val useFairDate = daysAway != null && daysAway in 0L until FORECAST_DAYS
         val date = if (useFairDate) event.date else today
         val period = if (useFairDate) Period.FAIR_DATE else Period.VENUE_TODAY
-        val forecastApi = if (useFairDate) api else referenceApi
 
         return try {
-            val response = forecastApi.dailyForecast(event.latitude, event.longitude, date, date)
+            val response = api.dailyForecast(event.latitude, event.longitude, date, date)
             if (!response.isSuccessful) {
                 response.errorBody()?.close()
                 return unavailable(Reason.SERVICE_ERROR)
@@ -93,12 +120,14 @@ internal class OpenMeteoForecastSource(
     private fun unavailable(reason: Reason) = FairForecastResult.Unavailable(reason)
 
     companion object {
-        private val openMeteo by lazy { apiFor("https://api.open-meteo.com/") }
-        val publicApi: FairForecastSource by lazy { OpenMeteoForecastSource(openMeteo) }
+        val publicApi: FairForecastSource by lazy {
+            OpenMeteoForecastSource(retrofitFor("https://api.open-meteo.com/").create(OpenMeteoApi::class.java))
+        }
 
-        fun forAddress(address: String): FairForecastSource = OpenMeteoForecastSource(apiFor(address), openMeteo)
+        fun forAddress(address: String): FairForecastSource =
+            OpenMeteoForecastSource(retrofitFor(address).create(ConnectedForecastApi::class.java))
 
-        private fun apiFor(address: String): OpenMeteoApi {
+        private fun retrofitFor(address: String): Retrofit {
             val http = OkHttpClient.Builder()
                 .callTimeout(8, TimeUnit.SECONDS)
                 .build()
@@ -107,7 +136,6 @@ internal class OpenMeteoForecastSource(
                 .client(http)
                 .addConverterFactory(GsonConverterFactory.create())
                 .build()
-                .create(OpenMeteoApi::class.java)
         }
     }
 }

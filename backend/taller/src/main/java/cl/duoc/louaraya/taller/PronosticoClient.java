@@ -15,12 +15,19 @@ import java.time.LocalDate;
 @Component("pronostico")
 class PronosticoClient {
     private final RestClient client;
+    private final RestClient healthClient;
 
     PronosticoClient(@LoadBalanced RestClient.Builder builder) {
         var requests = new SimpleClientHttpRequestFactory();
         requests.setConnectTimeout(Duration.ofMillis(700));
         requests.setReadTimeout(Duration.ofSeconds(7));
-        client = builder.baseUrl("http://louaraya-pronostico").requestFactory(requests).build();
+        builder.baseUrl("http://louaraya-pronostico");
+        client = builder.clone().requestFactory(requests).build();
+
+        var probes = new SimpleClientHttpRequestFactory();
+        probes.setConnectTimeout(Duration.ofMillis(450));
+        probes.setReadTimeout(Duration.ofMillis(650));
+        healthClient = builder.requestFactory(probes).build();
     }
 
     JsonNode daily(double latitude, double longitude, LocalDate start, LocalDate end) {
@@ -38,5 +45,15 @@ class PronosticoClient {
 
     private ApiFailure unavailable() {
         return new ApiFailure(HttpStatus.BAD_GATEWAY, "El pronóstico no está disponible.");
+    }
+
+    void requireAvailable() {
+        try {
+            JsonNode health = healthClient.get().uri("/actuator/health").retrieve().body(JsonNode.class);
+            if (health != null && "UP".equals(health.path("status").asText())) return;
+        } catch (RestClientException | IllegalStateException failure) {
+            throw unavailable();
+        }
+        throw unavailable();
     }
 }

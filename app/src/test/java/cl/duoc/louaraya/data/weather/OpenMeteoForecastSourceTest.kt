@@ -6,6 +6,10 @@ import cl.duoc.louaraya.domain.model.FairForecastResult.Available
 import cl.duoc.louaraya.domain.model.FairForecastResult.Period
 import cl.duoc.louaraya.domain.model.FairForecastResult.Reason
 import cl.duoc.louaraya.domain.model.FairForecastResult.Unavailable
+import io.mockk.coEvery
+import io.mockk.mockk
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import okhttp3.Interceptor
 import okhttp3.MediaType
@@ -100,20 +104,32 @@ class OpenMeteoForecastSourceTest {
     }
 
     @Test
-    fun connectedForecastUsesTheGatewayForFairDatesAndThePublicApiForVenueReference() = runTest {
-        val hosts = mutableListOf<String>()
+    fun connectedForecastUsesTheGatewayForFairDatesAndForTodaysVenueForecast() = runTest {
+        val requests = mutableListOf<Pair<String, String?>>()
         val respond: (Request) -> Response = { request ->
-            hosts += request.url().host()
-            json(request, "{}")
+            requests += request.url().host() to request.url().queryParameter("start_date")
+            json(request, "{}", code = 502)
         }
         val gateway = api("https://gateway.example/", respond)
-        val externalApi = api("https://api.open-meteo.com/", respond)
-        val forecast = OpenMeteoForecastSource(gateway, externalApi) { now }
+        val forecast = OpenMeteoForecastSource(gateway) { now }
 
-        forecast.load(event)
-        forecast.load(event.copy(date = "2026-12-30"))
+        assertEquals(Unavailable(Reason.SERVICE_ERROR), forecast.load(event))
+        assertEquals(Unavailable(Reason.SERVICE_ERROR), forecast.load(event.copy(date = "2026-12-30")))
+        assertEquals(listOf("gateway.example" to event.date, "gateway.example" to "2026-11-18"), requests)
+    }
 
-        assertEquals(listOf("gateway.example", "api.open-meteo.com"), hosts)
+    @Test
+    fun connectedForecastReportsOutageAndRecoveryWhileDisplayed() = runTest {
+        val gateway = mockk<ConnectedForecastApi>()
+        val healthy = retrofit2.Response.success(Unit)
+        val unavailable = retrofit2.Response.error<Unit>(
+            502, ResponseBody.create(MediaType.parse("application/json"), "{}")
+        )
+        coEvery { gateway.health() } returnsMany listOf(healthy, healthy, unavailable, unavailable, healthy)
+
+        val availability = OpenMeteoForecastSource(gateway).observeAvailability().take(3).toList()
+
+        assertEquals(listOf(true, false, true), availability)
     }
 
     private fun source(responseFor: (Request) -> Response): OpenMeteoForecastSource =

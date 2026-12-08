@@ -26,6 +26,7 @@ import java.time.LocalDate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -90,6 +91,16 @@ class TallerIntegrationTest {
         mvc.perform(get("/v1/forecast").param("latitude", "-33.4").param("longitude", "-70.6")
                         .param("start_date", day.toString()).param("end_date", day.toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.daily.temperature_2m_min[0]").value(14.2));
+    }
+
+    @Test
+    void exposesPronosticoOutagesWithoutAffectingTheWorkshop() throws Exception {
+        mvc.perform(get("/v1/forecast/health")).andExpect(status().isNoContent());
+
+        doThrow(new ApiFailure(org.springframework.http.HttpStatus.BAD_GATEWAY, "El pronóstico no está disponible."))
+                .when(pronostico).requireAvailable();
+        mvc.perform(get("/v1/forecast/health")).andExpect(status().isBadGateway());
+        mvc.perform(get("/products")).andExpect(status().isOk());
     }
 
     @Test

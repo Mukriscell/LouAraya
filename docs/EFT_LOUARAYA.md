@@ -26,7 +26,7 @@ El rol se ve en **Mi perfil**. La navegación muestra las acciones del perfil y 
 | Componente | Responsabilidad y entrada |
 | --- | --- |
 | Android · Compose y ViewModels | Navegación, estados de carga y error, animaciones y retroalimentación por campo. La cámara sirve para el avatar y el lector QR. El selector del sistema permite escanear un QR desde una imagen. |
-| Android · Retrofit | `data/remote/Control3Api.kt` define las llamadas a Identidad y Taller. `data/weather/OpenMeteoForecastSource.kt` define el contrato de Open-Meteo. Para el clima de hoy en el recinto, Android consulta la API pública. Para una fecha de feria dentro del rango, usa el backend conectado. |
+| Android · Retrofit | `data/remote/Control3Api.kt` define las llamadas a Identidad y Taller. `data/weather/OpenMeteoForecastSource.kt` consulta el clima a través de Taller y Pronóstico en la versión conectada, tanto para la fecha de la feria como para el pronóstico de hoy en el recinto. |
 | Spring Cloud Gateway · `8080` | Recibe `/identity/**` y `/taller/**` y usa las instancias registradas por nombre en Eureka. |
 | Netflix Eureka · `8761` | Descubrimiento de Identidad, Taller, Ferias y Pronóstico. |
 | Identidad · `8081` | Registro, autenticación, perfil, recuperación y validación de sesiones. Guarda perfiles, credenciales protegidas y sesiones en PostgreSQL. |

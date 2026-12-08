@@ -1,5 +1,8 @@
 package cl.duoc.louaraya.domain.model
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+
 internal data class FairForecast(
     val minimumCelsius: Double,
     val maximumCelsius: Double,
@@ -19,4 +22,5 @@ internal sealed interface FairForecastResult {
 
 internal fun interface FairForecastSource {
     suspend fun load(event: FairEvent): FairForecastResult
+    fun observeAvailability(): Flow<Boolean> = flowOf(true)
 }

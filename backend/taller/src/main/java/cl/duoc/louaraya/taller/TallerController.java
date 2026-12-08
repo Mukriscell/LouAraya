@@ -102,6 +102,12 @@ class TallerController {
         return pronostico.daily(latitude, longitude, start, end);
     }
 
+    @GetMapping("/v1/forecast/health")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void forecastHealth() {
+        pronostico.requireAvailable();
+    }
+
     @GetMapping("/requests")
     List<CommercialRequest> requests(@RequestHeader(value = AUTHORIZATION, required = false) String auth) {
         return requests.list(actor(auth));
