@@ -26,6 +26,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.merge
@@ -66,13 +67,14 @@ internal class ConnectedLocalRepository(
     private val pushLock = Mutex()
     private var initialized = false
     override val connectionWarning get() = state.warning
+    override val fairAgendaUnavailable get() = state.snapshot.fairAgendaUnavailable
 
     suspend fun backendAvailable(): Boolean = coroutineScope {
-        val identityHealthy = async { isHealthy { identity.health() } }
-        val workshopHealthy = async { isHealthy { workshop.health() } }
+        val identityHealthy = async { withTimeoutOrNull(2_500) { isHealthy { identity.health() } } == true }
+        val workshopHealthy = async { withTimeoutOrNull(2_500) { isHealthy { workshop.health() } } == true }
         val identityUp = identityHealthy.await()
         val workshopUp = workshopHealthy.await()
-        identityUp && workshopUp
+        identityUp || workshopUp
     }
 
     private suspend fun isHealthy(probe: suspend () -> BackendHealth): Boolean = try {

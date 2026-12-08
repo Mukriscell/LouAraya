@@ -68,12 +68,18 @@ class TallerIntegrationTest {
         when(ferias.events()).thenReturn(List.of(new FairEvent(4, "Feria desde el servicio",
                 "2026-12-12", "Santiago", -33.4, -70.6)));
         mvc.perform(get("/snapshot").header("Authorization", CLIENT))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.events[0].name").value("Feria desde el servicio"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.events[0].name").value("Feria desde el servicio"))
+                .andExpect(jsonPath("$.fairAgendaUnavailable").value(false));
 
         when(ferias.events()).thenThrow(new ApiFailure(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
                 "La agenda de ferias no está disponible."));
         mvc.perform(get("/snapshot").header("Authorization", CLIENT))
-                .andExpect(status().isServiceUnavailable());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.products").isNotEmpty())
+                .andExpect(jsonPath("$.requests").isArray())
+                .andExpect(jsonPath("$.events").isEmpty())
+                .andExpect(jsonPath("$.fairAgendaUnavailable").value(true));
     }
 
     @Test

@@ -28,9 +28,10 @@ class SnapshotService {
         boolean commercialAccess = actor.canAccessRequests();
         return new Snapshot(actor, catalog.products(actor),
                 commercialAccess ? requests.list(actor) : List.of(), members.favorites(actor, "PRODUCT"),
-                catalog.collections(actor), commercialAccess ? catalog.campaigns(actor) : List.of(), events,
+                catalog.collections(actor), commercialAccess ? catalog.campaigns(actor) : List.of(),
+                events == null ? List.of() : events,
                 members.notices(actor), members.favorites(actor, "COLLECTION"), List.of(), List.of(),
                 actor.canManageStock() ? requests.movements(actor) : List.of(),
-                commercialAccess ? members.hiddenRequests(actor) : Set.of());
+                commercialAccess ? members.hiddenRequests(actor) : Set.of(), events == null);
     }
 }

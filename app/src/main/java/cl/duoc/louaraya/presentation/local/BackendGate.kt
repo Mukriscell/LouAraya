@@ -23,7 +23,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cl.duoc.louaraya.AppContainer
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 internal fun BackendGate(container: AppContainer, content: @Composable () -> Unit) {
@@ -35,7 +34,7 @@ internal fun BackendGate(container: AppContainer, content: @Composable () -> Uni
     var attempts by remember { mutableIntStateOf(0) }
     LaunchedEffect(container, attempts) {
         while (true) {
-            available = withTimeoutOrNull(3_000) { container.backendAvailable() } == true
+            available = container.backendAvailable()
             delay(2_000)
         }
     }

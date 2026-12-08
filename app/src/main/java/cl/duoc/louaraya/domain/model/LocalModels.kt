@@ -46,7 +46,8 @@ data class LocalSnapshot(
     val journeys: List<ExplorationJourney> = emptyList(),
     val explorationEvents: List<ExplorationEvent> = emptyList(),
     val stockMovements: List<StockMovement> = emptyList(),
-    val hiddenRequestIds: Set<Long> = emptySet()
+    val hiddenRequestIds: Set<Long> = emptySet(),
+    val fairAgendaUnavailable: Boolean = false
 )
 
 data class ExplorationJourney(val id: String, val userId: Long, val campaignId: Long, val collectionId: Long, val date: Long)

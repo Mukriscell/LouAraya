@@ -36,7 +36,9 @@ El rol se ve en **Mi perfil**. La navegación muestra las acciones del perfil y 
 
 `PasswordRecovery` depende de la interfaz `PasswordRecoveryRepository`. `ConnectedLocalRepository` la implementa con Retrofit y las pruebas la sustituyen por un repositorio de prueba. Compose presenta el estado del `PasswordRecoveryViewModel`. El caso de uso valida el formulario y agrupa los errores por campo. Los servicios Spring Boot aplican sus permisos y devuelven errores HTTP que Android convierte en avisos de la interfaz.
 
-Room mantiene los datos del modo local y la instalación conectada usa su propio ámbito de almacenamiento. PostgreSQL conserva los datos comerciales y los bytes de las fotos en `identity.profiles.avatar_image` y `taller.products.photo`. La app conectada muestra **Error en el servidor, intente más tarde** cuando no puede comprobar Identidad y Taller. Cuando los servicios vuelven, **Reintentar** comprueba la conexión nuevamente.
+Room mantiene los datos del modo local y la instalación conectada usa su propio ámbito de almacenamiento. PostgreSQL conserva los datos comerciales y los bytes de las fotos en `identity.profiles.avatar_image` y `taller.products.photo`.
+
+La app sigue abierta si se detiene un solo microservicio. La agenda y la consulta del pronóstico presentan sus propios avisos. Si Identidad o Taller deja de responder, el usuario con una sesión abierta puede consultar los datos que ya había cargado. Las acciones que dependen del servicio detenido vuelven a estar disponibles cuando se recupera. Si ni Identidad ni Taller responden, la app muestra **Error en el servidor, intente más tarde** con el botón **Reintentar**.
 
 ## Preparación técnica
 
@@ -50,7 +52,7 @@ Desde la raíz, ejecuta las pruebas unitarias Android con JUnit y genera el info
 .\gradlew.bat :app:verifyControl3LogicCoverage '-PlouArayaCoverage=true'
 ```
 
-La versión 1.3 registró 251 pruebas Android aprobadas y un 81,03 % de cobertura sobre 2.103 líneas de lógica, con 1.704 líneas cubiertas. El backend pasó 19 pruebas. [Resumen de cobertura EFT](evidencias/cobertura-android-eft.png).
+La medición original de la EFT registró 251 pruebas Android aprobadas y un 81,03 % de cobertura sobre 2.103 líneas de lógica, con 1.704 líneas cubiertas. El backend pasó 19 pruebas en esa entrega. [Resumen de cobertura EFT](evidencias/cobertura-android-eft.png).
 
 JUnit genera el informe en `app/build/reports/tests/testDebugUnitTest/index.html`. JaCoCo genera el informe de líneas en `app/build/reports/jacoco/reportControl3LogicCoverage/html/index.html`. Para ejecutar las pruebas de integración del backend, abre PowerShell en `backend` y ejecuta `.\mvnw.cmd -B -ntp verify`.
 

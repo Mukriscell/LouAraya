@@ -1,5 +1,7 @@
 package cl.duoc.louaraya.taller;
 
+import cl.duoc.louaraya.common.ApiFailure;
+import cl.duoc.louaraya.common.FairEvent;
 import cl.duoc.louaraya.common.JpegPhoto;
 import cl.duoc.louaraya.common.Profile;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -82,7 +84,15 @@ class TallerController {
 
     @GetMapping("/snapshot")
     Snapshot snapshot(@RequestHeader(value = AUTHORIZATION, required = false) String auth) {
-        return snapshots.read(actor(auth), ferias.events());
+        Profile profile = actor(auth);
+        List<FairEvent> events;
+        try {
+            events = ferias.events();
+        } catch (ApiFailure unavailable) {
+            if (unavailable.status() != HttpStatus.SERVICE_UNAVAILABLE) throw unavailable;
+            events = null;
+        }
+        return snapshots.read(profile, events);
     }
 
     @GetMapping("/v1/forecast")

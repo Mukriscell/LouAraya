@@ -47,7 +47,8 @@ class LocalUseCases(private val repository: LocalRepository, private val now: ()
                 repository.journeys(if (actor.role == UserRole.ADMIN) null else actor.id),
                 repository.explorationEvents(if (actor.role == UserRole.ADMIN) null else actor.id),
                 if (actor.role.canManageStock) repository.stockMovements() else emptyList(),
-                if (actor.role == UserRole.ADMIN) repository.hiddenRequestIds(actor.id) else emptySet())
+                if (actor.role == UserRole.ADMIN) repository.hiddenRequestIds(actor.id) else emptySet(),
+                fairAgendaUnavailable = connected?.fairAgendaUnavailable == true)
         }
     }
     suspend fun signIn(alias: String, password: String): UserProfile {

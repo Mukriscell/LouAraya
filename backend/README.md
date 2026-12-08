@@ -69,7 +69,9 @@ Las operaciones autenticadas usan `Authorization: Bearer <token>`. El login y re
 
 El catálogo público muestra piezas activas. La baja desde el taller archiva la pieza para conservar solicitudes e historial. El cuerpo de creación de solicitud incluye `productId`, `intention`, `displayedPrice`, `quantity` e `idempotencyKey`. La cotización acepta `details` con medidas, material, colores, tipo de evento y fecha. El servidor confirma el precio vigente antes de calcular el total. Una entrada o salida de stock manual incluye `quantity`, `type`, `note` e `idempotencyKey`. El servidor comprueba saldo y permisos. Los avisos compartidos se consultan en `/snapshot`.
 
-El estado de salud de Taller incluye a Ferias y Pronóstico. Android bloquea el acceso con «Error en el servidor, intente más tarde» si falla uno de los cuatro servicios. Si el proveedor externo deja de responder, la app señala que el pronóstico no está disponible y conserva el acceso a la agenda y al catálogo. [API oficial de Open-Meteo](https://open-meteo.com/en/docs).
+El estado de salud de Taller comprueba sus propios componentes, incluida su conexión a PostgreSQL. Si Ferias deja de responder, `/snapshot` sigue entregando catálogo y solicitudes, devuelve `events: []` e indica `fairAgendaUnavailable: true`. Si Pronóstico deja de responder, la consulta de clima a través de Taller devuelve HTTP 502 y la agenda sigue disponible. [API oficial de Open-Meteo](https://open-meteo.com/en/docs).
+
+Android mantiene la navegación mientras Identidad o Taller responda. Una sesión abierta puede consultar los datos ya cargados durante una interrupción. Las operaciones protegidas de Taller siguen requiriendo validación por Identidad. Si fallan ambos servicios principales, Android muestra «Error en el servidor, intente más tarde» y permite reintentar.
 
 ## Activar avisos de campaña en el emulador
 

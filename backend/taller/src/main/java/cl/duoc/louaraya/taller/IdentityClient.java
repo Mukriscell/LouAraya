@@ -39,7 +39,7 @@ class IdentityClient {
                 throw ApiFailure.unauthorized();
             }
             throw unavailable();
-        } catch (RestClientException e) {
+        } catch (RestClientException | IllegalStateException e) {
             throw unavailable();
         }
     }

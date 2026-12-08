@@ -318,7 +318,16 @@ private fun MemberNavigation(container: AppContainer, vm: LocalAppViewModel, sta
                 }
                 composable("requests") { if (role.canViewRequests) RequestsScreen(snapshot, vm, open) else Page { Text("Acceso restringido") } }
                 composable("notices") { NoticesScreen(snapshot.notices, actor.id, vm, openNotice, open) }
-                composable("map") { FairMapScreen(snapshot.events, container.fairForecastSource) }
+                composable("map") {
+                    if (snapshot.fairAgendaUnavailable) Page {
+                        StateContent(
+                            "Agenda de ferias no disponible",
+                            "Vuelve a intentarlo en unos minutos.",
+                            action = "Reintentar",
+                            onAction = vm::refresh
+                        )
+                    } else FairMapScreen(snapshot.events, container.fairForecastSource)
+                }
                 composable("qr") { back ->
                     val imageVm: QrImageViewModel = viewModel(factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")

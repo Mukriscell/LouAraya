@@ -300,14 +300,16 @@ class ConnectedLocalRepositoryTest {
         assertTrue(local.campaigns().isEmpty())
     }
 
-    @Test fun bothBackendsMustBeHealthy() = runBlocking {
+    @Test fun appRemainsAvailableWhileEitherCoreServiceResponds() = runBlocking {
         val repository = ConnectedLocalRepository(local, identity, workshop, storage, gson)
         coEvery { identity.health() } returns BackendHealth("UP")
         coEvery { workshop.health() } throws IOException()
-        assertFalse(repository.backendAvailable())
+        assertTrue(repository.backendAvailable())
         coEvery { workshop.health() } returns BackendHealth("UP")
         assertTrue(repository.backendAvailable())
         coEvery { identity.health() } returns BackendHealth("DOWN")
+        assertTrue(repository.backendAvailable())
+        coEvery { workshop.health() } returns BackendHealth("DOWN")
         assertFalse(repository.backendAvailable())
     }
 

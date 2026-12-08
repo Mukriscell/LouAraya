@@ -2,8 +2,6 @@ package cl.duoc.louaraya.taller;
 
 import cl.duoc.louaraya.common.ApiFailure;
 import cl.duoc.louaraya.common.FairEvent;
-import org.springframework.boot.actuate.health.Health;
-import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -15,7 +13,7 @@ import java.time.Duration;
 import java.util.List;
 
 @Component("ferias")
-class FeriasClient implements HealthIndicator {
+class FeriasClient {
     private final RestClient client;
 
     FeriasClient(@LoadBalanced RestClient.Builder builder) {
@@ -29,26 +27,13 @@ class FeriasClient implements HealthIndicator {
         try {
             FairEvent[] events = client.get().uri("/fairs").retrieve().body(FairEvent[].class);
             if (events != null) return List.of(events);
-        } catch (RestClientException unavailable) {
+        } catch (RestClientException | IllegalStateException unavailable) {
             throw unavailable();
         }
         throw unavailable();
     }
 
-    @Override
-    public Health health() {
-        try {
-            ServiceHealth service = client.get().uri("/actuator/health").retrieve().body(ServiceHealth.class);
-            if (service != null && "UP".equals(service.status())) return Health.up().build();
-        } catch (RestClientException unavailable) {
-            return Health.down().build();
-        }
-        return Health.down().build();
-    }
-
     private ApiFailure unavailable() {
         return new ApiFailure(HttpStatus.SERVICE_UNAVAILABLE, "La agenda de ferias no está disponible.");
     }
-
-    private record ServiceHealth(String status) {}
 }

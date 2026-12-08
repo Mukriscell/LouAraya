@@ -82,7 +82,8 @@ internal data class WorkshopSnapshot(
     val explorationEvents: List<ExplorationEvent>?,
     val stockMovements: List<StockMovement>?,
     val hiddenRequestIds: Set<Long>?,
-    val events: List<FairEvent>? = null
+    val events: List<FairEvent>? = null,
+    val fairAgendaUnavailable: Boolean = false
 ) {
     fun toDomain() = LocalSnapshot(
         profile = profile,
@@ -97,7 +98,8 @@ internal data class WorkshopSnapshot(
         journeys = journeys.orEmpty(),
         explorationEvents = explorationEvents.orEmpty(),
         stockMovements = stockMovements.orEmpty(),
-        hiddenRequestIds = hiddenRequestIds.orEmpty()
+        hiddenRequestIds = hiddenRequestIds.orEmpty(),
+        fairAgendaUnavailable = fairAgendaUnavailable
     )
 }
 

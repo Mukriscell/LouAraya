@@ -11,6 +11,7 @@ import cl.duoc.louaraya.domain.usecase.QuotationDetails
 /** Operations with server-owned transactions. The local demo keeps its original Room operations. */
 internal interface ConnectedBusinessRepository : LocalRepository {
     val connectionWarning: String?
+    val fairAgendaUnavailable: Boolean
     suspend fun refreshConnected(force: Boolean = false)
     suspend fun registerWithPhoto(name: String, alias: String, password: String, avatar: Int, contact: String, photoReference: String): UserProfile
     suspend fun deactivateProduct(id: Long)

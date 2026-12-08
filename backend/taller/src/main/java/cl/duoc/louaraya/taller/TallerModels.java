@@ -61,6 +61,6 @@ final class TallerModels {
             Profile profile, List<Product> products, List<CommercialRequest> requests, Set<Long> favoriteIds,
             List<Collection> collections, List<Campaign> campaigns, List<FairEvent> events, List<Notice> notices,
             Set<Long> favoriteCollectionIds, List<?> journeys, List<?> explorationEvents,
-            List<StockMovement> stockMovements, Set<Long> hiddenRequestIds
+            List<StockMovement> stockMovements, Set<Long> hiddenRequestIds, boolean fairAgendaUnavailable
     ) {}
 }
