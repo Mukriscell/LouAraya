@@ -164,13 +164,21 @@ El repositorio incluye pruebas de fechas, coordenadas y recuperación ante error
 
 En la misma ejecución, JaCoCo midió **81,40 % de cobertura de líneas** en la lógica evaluada. Se cubrieron **1.737 de 2.134 líneas**.
 
-Para reproducir la medición desde la raíz del proyecto en PowerShell, ejecuta el siguiente comando, que corre las pruebas unitarias y verifica el umbral del 80 % de cobertura de líneas.
+### Ejecutar las pruebas y abrir los informes
+
+Con el SDK de Android configurado, ejecuta este comando en PowerShell desde la raíz del proyecto. Abre el informe de las pruebas unitarias y una página con el porcentaje exacto de líneas cubiertas, calculado a partir del XML de JaCoCo.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Abrir-PruebasAndroid.ps1
+```
+
+Para verificar también el umbral de cobertura del 80 % desde la terminal, ejecuta el siguiente comando.
 
 ```powershell
 .\gradlew.bat :app:verifyControl3LogicCoverage '-PlouArayaCoverage=true'
 ```
 
-Gradle guarda el informe de pruebas en `app/build/reports/tests/testDebugUnitTest/index.html` y el informe de cobertura en `app/build/reports/jacoco/reportControl3LogicCoverage/html/index.html`.
+Gradle guarda el informe de pruebas en `app/build/reports/tests/testDebugUnitTest/index.html` y el informe de cobertura en `app/build/reports/jacoco/reportControl3LogicCoverage/html/index.html`. El comando guarda el porcentaje de líneas en `app/build/reports/cobertura-lineas-android.html`.
 
 ## Documentación
 
