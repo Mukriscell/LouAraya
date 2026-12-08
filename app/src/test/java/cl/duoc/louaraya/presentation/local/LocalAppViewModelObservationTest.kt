@@ -141,6 +141,27 @@ class LocalAppViewModelObservationTest {
         } finally { store.clear() }
     }
 
+    @Test fun readWarningRemainsVisibleUntilRetryCompletes() = runBlocking {
+        val repository = FailingReadsRepository(RoomLocalRepository(database)).apply { failReads = true }
+        val viewModel = LocalAppViewModel(LocalUseCases(repository))
+        val store = ViewModelStore().apply { put("local-app", viewModel) }
+        val retryGate = CompletableDeferred<Unit>()
+        try {
+            val stale = awaitState(viewModel) { !it.busy && it.readError != null }
+            viewModel.execute(readOperation = true) { retryGate.await() }
+            val retrying = awaitState(viewModel) { it.busy }
+            assertEquals(stale.readError, retrying.readError)
+
+            repository.failReads = false
+            retryGate.complete(Unit)
+            awaitState(viewModel) { it.initialized && !it.busy && it.readError == null }
+            Unit
+        } finally {
+            retryGate.complete(Unit)
+            store.clear()
+        }
+    }
+
     @Test fun queuedNavigationRecordsAreNotDroppedWhenAnotherRecordClaimsTheIdleState() = runBlocking {
         val useCases = LocalUseCases(RoomLocalRepository(database))
         useCases.initialize()

@@ -278,12 +278,15 @@ private fun MemberNavigation(container: AppContainer, vm: LocalAppViewModel, sta
                 exitTransition = { AtelierMotion.exit(tab = initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes) },
                 popEnterTransition = { AtelierMotion.enter(back = true, tab = initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes) },
                 popExitTransition = { AtelierMotion.exit(back = true, tab = initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes) }) {
-                composable("home") { DashboardScreen(snapshot, imageStorage, open) }
+                composable("home") { DashboardScreen(snapshot, imageStorage, open, dataMayBeStale = state.readError != null) }
                 composable("catalog") { CatalogScreen(snapshot, imageStorage, vm, open) }
                 composable("favorites") { if (client) CatalogScreen(snapshot, imageStorage, vm, open, favoritesOnly = true) }
                 composable("products") {
-                    if (role.canManageCatalog || role.canManageStock) ProductManagementScreen(snapshot, imageStorage, open)
-                    else Page { Text("Acceso restringido") }
+                    when {
+                        !role.canManageCatalog && !role.canManageStock -> Page { Text("Acceso restringido") }
+                        state.readError != null && snapshot.products.isEmpty() -> MemberDataUnavailable("No pudimos actualizar los productos", vm::refresh)
+                        else -> ProductManagementScreen(snapshot, imageStorage, open)
+                    }
                 }
                 composable("stock/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
                     val product = snapshot.products.firstOrNull { it.id == back.arguments?.getLong("id") }
@@ -326,6 +329,8 @@ private fun MemberNavigation(container: AppContainer, vm: LocalAppViewModel, sta
                             action = "Reintentar",
                             onAction = vm::refresh
                         )
+                    } else if (state.readError != null && snapshot.events.isEmpty()) Page {
+                        StateContent("No pudimos actualizar la agenda", "Reintenta para consultar las ferias.", action = "Reintentar", onAction = vm::refresh)
                     } else FairMapScreen(snapshot.events, container.fairForecastSource)
                 }
                 composable("qr") { back ->
@@ -344,7 +349,8 @@ private fun MemberNavigation(container: AppContainer, vm: LocalAppViewModel, sta
                 }
                 composable("collection/{id}?journey={journey}", arguments = journeyArguments) { back ->
                     val collection = snapshot.collections.firstOrNull { it.id == back.arguments?.getLong("id") }
-                    if (collection == null) Page("Colección no disponible") { Text("La colección no existe.") }
+                    if (collection == null && state.readError != null) MemberDataUnavailable("No pudimos cargar la colección", vm::refresh)
+                    else if (collection == null) Page("Colección no disponible") { Text("La colección no existe.") }
                     else CatalogScreen(snapshot, imageStorage, vm, contextualOpen(back.arguments?.getString("journey")), collection = collection, journeyId = back.arguments?.getString("journey"))
                 }
                 composable("quote/{id}?journey={journey}", arguments = journeyArguments) { back ->
@@ -356,23 +362,36 @@ private fun MemberNavigation(container: AppContainer, vm: LocalAppViewModel, sta
                 }
                 composable("request/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
                     val request = snapshot.requests.firstOrNull { it.id == back.arguments?.getLong("id") }
-                    if (!role.canViewRequests || request == null) Page("Solicitud no disponible") { Text("Esta solicitud no pertenece a tu perfil o ya no existe.") }
+                    if (role.canViewRequests && request == null && state.readError != null) MemberDataUnavailable("No pudimos cargar esta solicitud", vm::refresh)
+                    else if (!role.canViewRequests || request == null) Page("Solicitud no disponible") { Text("Esta solicitud no pertenece a tu perfil o ya no existe.") }
                     else RequestScreen(request, snapshot, imageStorage, vm, open)
                 }
                 composable("campaign-results/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
                     if (admin) CampaignResultsScreen(snapshot, requireNotNull(back.arguments).getLong("id"), open)
                 }
                 composable("edit-product/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
-                    if (role.canManageCatalog) ProductEditorScreen(
-                        snapshot.products.firstOrNull { it.id == back.arguments?.getLong("id") },
-                        vm, { returnFrom(back) }, open, imageStorage, role.canManageStock
-                    )
+                    if (role.canManageCatalog) {
+                        val id = requireNotNull(back.arguments).getLong("id")
+                        val product = snapshot.products.firstOrNull { it.id == id }
+                        if (id == 0L || product != null) ProductEditorScreen(product, vm, { returnFrom(back) }, open, imageStorage, role.canManageStock)
+                        else MemberDataUnavailable("No pudimos cargar el producto para editarlo", vm::refresh)
+                    }
                 }
                 composable("edit-collection/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
-                    if (role.canManageCatalog) CollectionEditor(snapshot.collections.firstOrNull { it.id == back.arguments?.getLong("id") }, snapshot.products, vm) { returnFrom(back) }
+                    if (role.canManageCatalog) {
+                        val id = requireNotNull(back.arguments).getLong("id")
+                        val collection = snapshot.collections.firstOrNull { it.id == id }
+                        if (id == 0L || collection != null) CollectionEditor(collection, snapshot.products, vm) { returnFrom(back) }
+                        else MemberDataUnavailable("No pudimos cargar la colección para editarla", vm::refresh)
+                    }
                 }
                 composable("edit-campaign/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
-                    if (admin) CampaignEditor(snapshot.campaigns.firstOrNull { it.id == back.arguments?.getLong("id") }, snapshot.collections, vm) { returnFrom(back) }
+                    if (admin) {
+                        val id = requireNotNull(back.arguments).getLong("id")
+                        val campaign = snapshot.campaigns.firstOrNull { it.id == id }
+                        if (id == 0L || campaign != null) CampaignEditor(campaign, snapshot.collections, vm) { returnFrom(back) }
+                        else MemberDataUnavailable("No pudimos cargar la campaña para editarla", vm::refresh)
+                    }
                 }
                 composable("image/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
                     if (role.canManageCatalog) {
@@ -387,11 +406,19 @@ private fun MemberNavigation(container: AppContainer, vm: LocalAppViewModel, sta
 }
 
 @Composable
+private fun MemberDataUnavailable(title: String, retry: () -> Unit) {
+    Page { StateContent(title, "Intenta volver a cargar los datos.", action = "Reintentar", onAction = retry) }
+}
+
+@Composable
 private fun Feedback(state: LocalAppState, dismiss: () -> Unit, retry: () -> Unit) {
     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (state.readError != null) Surface(color = MaterialTheme.colorScheme.errorContainer) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(state.readError, Modifier.weight(1f).padding(vertical = 12.dp))
+            val warning = if (state.snapshot.profile != null) {
+                "${state.readError}\nLos datos visibles pueden estar desactualizados."
+            } else state.readError
+            Text(warning, Modifier.weight(1f).padding(vertical = 12.dp))
             TextButton(onClick = retry, enabled = !state.busy) { Text("Reintentar") }
         }
     }

@@ -38,7 +38,13 @@ El rol se ve en **Mi perfil**. La navegación muestra las acciones del perfil y 
 
 Room mantiene los datos del modo local y la instalación conectada usa su propio ámbito de almacenamiento. PostgreSQL conserva los datos comerciales y los bytes de las fotos en `identity.profiles.avatar_image` y `taller.products.photo`.
 
-La app sigue abierta si se detiene un solo microservicio. La agenda y la consulta del pronóstico presentan sus propios avisos. Si Identidad o Taller deja de responder, el usuario con una sesión abierta puede consultar los datos que ya había cargado. Las acciones que dependen del servicio detenido vuelven a estar disponibles cuando se recupera. Si ni Identidad ni Taller responden, la app muestra **Error en el servidor, intente más tarde** con el botón **Reintentar**.
+La app sigue abierta si se detiene un solo microservicio. La agenda y la consulta del pronóstico presentan sus propios avisos. Si Taller deja de responder, la app puede consultar el perfil directamente a través de Identidad. Los datos de Taller ya cargados llevan un aviso de que pueden estar desactualizados. Si falla una lectura y no hay resultados visibles, Solicitudes y Avisos muestran un error de actualización. Las acciones que dependen del servicio detenido vuelven a estar disponibles cuando se recupera. Si ni Identidad ni Taller responden, la app muestra **Error en el servidor, intente más tarde** con el botón **Reintentar**.
+
+### Mostrar Eureka y los microservicios desde GitHub
+
+1. Abre [`backend/pom.xml`](../backend/pom.xml#L20). En `<modules>` señala Identidad, Taller, Ferias y Pronóstico. `discovery` y `gateway` son módulos de infraestructura. En [`scripts/phone-demo/compose.yaml`](../scripts/phone-demo/compose.yaml) puedes mostrar que Docker ejecuta cada componente en su propio contenedor.
+2. Abre [`DiscoveryApplication.java`](../backend/discovery/src/main/java/cl/duoc/louaraya/discovery/DiscoveryApplication.java#L7) y señala `@EnableEurekaServer`. En [la configuración de Taller](../backend/taller/src/main/resources/application.yml#L25), muestra la dirección de registro en `eureka.client.service-url.defaultZone`.
+3. En [la configuración de Gateway](../backend/gateway/src/main/resources/application.yml#L14), muestra cómo `/identity/**` y `/taller/**` apuntan a `lb://louaraya-identity` y `lb://louaraya-taller`. Con los servicios activos, abre `http://127.0.0.1:8761/` para mostrar los cuatro registros con estado `UP`.
 
 ## Preparación técnica
 

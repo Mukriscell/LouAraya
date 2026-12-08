@@ -67,6 +67,8 @@ class ConnectedLocalRepositoryTest {
         coEvery { identity.login(Credentials(client.alias, PASSWORD)) } returns AccountResponse("client-token", client)
         coEvery { identity.login(Credentials(admin.alias, PASSWORD)) } returns AccountResponse("admin-token", admin)
         coEvery { identity.logout(any()) } returns Unit
+        coEvery { identity.profile(clientAuth) } returns client
+        coEvery { identity.profile(adminAuth) } returns admin
         coEvery { workshop.snapshot(clientAuth) } returns snapshot(client)
         coEvery { workshop.snapshot(adminAuth) } returns snapshot(admin)
     }
@@ -124,6 +126,44 @@ class ConnectedLocalRepositoryTest {
         connected.signIn(admin.alias, PASSWORD)
         assertEquals(admin.id, connected.snapshot().profile!!.id)
         assertTrue(connected.snapshot().requests.isEmpty())
+    }
+
+    @Test fun identityRefreshesProfileWhileWorkshopIsUnavailableWithoutExposingThePreviousRoleCache() = runBlocking {
+        val connected = cases()
+        connected.initialize()
+        connected.signIn(admin.alias, PASSWORD)
+        assertEquals(listOf(product), connected.snapshot().products)
+
+        coEvery { workshop.snapshot(adminAuth) } throws httpError(503, """{"message":"Taller no está disponible"}""")
+        val updatedProfile = admin.copy(name = "Perfil actualizado por Identidad")
+        coEvery { identity.profile(adminAuth) } returns updatedProfile
+        connected.refreshConnection()
+
+        val cached = connected.snapshot()
+        assertEquals(updatedProfile, cached.profile)
+        assertEquals(listOf(product), cached.products)
+        assertNotEquals(null, connected.connectionWarning)
+
+        val changedRole = updatedProfile.copy(role = UserRole.CLIENT)
+        coEvery { identity.profile(adminAuth) } returns changedRole
+        connected.refreshConnection()
+        assertEquals(changedRole, connected.snapshot().profile)
+        assertTrue(connected.snapshot().products.isEmpty())
+        assertTrue(storage.snapshot(admin.id)!!.products.isEmpty())
+    }
+
+    @Test fun identityCanInvalidateTheSessionWhileWorkshopIsUnavailable() = runBlocking {
+        val connected = cases()
+        connected.initialize()
+        connected.signIn(client.alias, PASSWORD)
+        coEvery { workshop.snapshot(clientAuth) } throws IOException()
+        coEvery { identity.profile(clientAuth) } throws httpError(401, """{"message":"Sesión vencida"}""")
+
+        connected.refreshConnection()
+
+        assertNull(connected.profile())
+        assertNull(storage.session())
+        assertNull(storage.snapshot(client.id))
     }
 
     @Test fun idempotencyKeySurvivesUncertainNetworkFailureAndRecreation() = runBlocking {

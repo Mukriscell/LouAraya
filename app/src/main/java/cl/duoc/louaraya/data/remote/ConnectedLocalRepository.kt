@@ -203,26 +203,40 @@ internal class ConnectedLocalRepository(
                     stockMovements = snapshot.stockMovements.takeIf { profile.role.canManageStock }.orEmpty()
                 )
             }
-            val accepted = synchronized(stateLock) {
-                if (state.session != account || state.revision != before.revision) false else {
-                    state = before.copy(snapshot = received, nextRefresh = clock() + REFRESH_INTERVAL, warning = null)
-                    true
-                }
-            }
-            if (accepted) {
-                // Cache durable data when a server value actually changes; a passive refresh should not
-                // invalidate Room or rewrite encrypted storage on every tick.
-                if (received != before.snapshot) persistSnapshot(account, received)
-                if (received.products != before.snapshot.products) local.cacheConnectedProducts(received.products)
-            }
+            acceptSnapshot(before, account, received, warning = null)
         } catch (error: RemoteFailure) {
-            if (error.status == 401) local.transaction<Unit> { forgetSession(account) }
-            else synchronized(stateLock) {
-                if (state.session == account && state.revision == before.revision) {
-                    state = before.copy(nextRefresh = clock() + REFRESH_INTERVAL, warning = error.message)
-                }
+            if (error.status == 401) {
+                local.transaction<Unit> { forgetSession(account) }
+                return@withLock
             }
+
+            val profile = try {
+                withTimeoutOrNull(2_500) { call { identity.profile(account.authorization) } }
+                    ?.takeIf { it.id == account.userId }
+            } catch (identityError: RemoteFailure) {
+                if (identityError.status == 401) {
+                    local.transaction<Unit> { forgetSession(account) }
+                    return@withLock
+                }
+                null
+            }
+            val cached = before.snapshot
+            val retained = when {
+                profile == null -> cached
+                cached.profile != null && cached.profile.role != profile.role -> LocalSnapshot(profile = profile)
+                else -> cached.copy(profile = profile)
+            }
+            acceptSnapshot(before, account, retained, warning = error.message)
         }
+    }
+
+    private suspend fun acceptSnapshot(before: State, account: ConnectedSession, snapshot: LocalSnapshot, warning: String?) {
+        synchronized(stateLock) {
+            if (state.session != account || state.revision != before.revision) return
+            state = before.copy(snapshot = snapshot, nextRefresh = clock() + REFRESH_INTERVAL, warning = warning)
+        }
+        if (snapshot != before.snapshot) persistSnapshot(account, snapshot)
+        if (snapshot.products != before.snapshot.products) local.cacheConnectedProducts(snapshot.products)
     }
 
     override suspend fun updateProfile(profile: UserProfile) {

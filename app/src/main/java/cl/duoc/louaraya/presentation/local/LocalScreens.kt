@@ -74,7 +74,7 @@ internal fun FormField(vm: LocalAppViewModel, key: String, label: String, value:
 }
 
 @Composable
-internal fun DashboardScreen(snapshot: LocalSnapshot, storage: ProductImageStorage, open: (String) -> Unit) {
+internal fun DashboardScreen(snapshot: LocalSnapshot, storage: ProductImageStorage, open: (String) -> Unit, dataMayBeStale: Boolean) {
     val actor = requireNotNull(snapshot.profile)
     val visibleRequests = snapshot.requests.filterNot { it.id in snapshot.hiddenRequestIds }
     val role = actor.role
@@ -109,7 +109,12 @@ internal fun DashboardScreen(snapshot: LocalSnapshot, storage: ProductImageStora
                     Text("${displayClientReference(pending.anonymizedClient)} · ${pending.intention.displayName()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     Action("Revisar solicitud") { open("request/${pending.id}") }
                 }
-            } else DesignRow("Solicitudes por atender", "No hay solicitudes pendientes", "Revisar historial", R.drawable.la_clipboard_list) { open("requests") }
+            } else DesignRow(
+                "Solicitudes por atender",
+                if (dataMayBeStale) "No pudimos actualizar las solicitudes pendientes" else "No hay solicitudes pendientes",
+                "Revisar historial",
+                R.drawable.la_clipboard_list
+            ) { open("requests") }
             Text("Haz crecer tu colección", style = MaterialTheme.typography.titleLarge)
             DesignRow("Productos del taller", "Crea, edita y organiza tus diseños") { open("products") }
             DesignRow("Colecciones y campañas", "Reúne piezas y prepara novedades", icon = R.drawable.la_megaphone) { open("campaigns") }
@@ -388,6 +393,7 @@ internal fun QuoteScreen(product: Product, vm: LocalAppViewModel, open: (String)
 
 @Composable
 internal fun RequestsScreen(snapshot: LocalSnapshot, vm: LocalAppViewModel, open: (String) -> Unit) {
+    val state by vm.uiState.collectAsState()
     var selected by rememberSaveable { mutableStateOf("ALL") }; val admin = snapshot.profile?.role == UserRole.ADMIN
     val visibleRequests = snapshot.requests.filterNot { it.id in snapshot.hiddenRequestIds }
     val requests = visibleRequests.filter { selected == "ALL" || selected == it.status.name }
@@ -395,7 +401,11 @@ internal fun RequestsScreen(snapshot: LocalSnapshot, vm: LocalAppViewModel, open
         Intro(if (admin) "Atención con cuidado" else "Cada idea, un comienzo", if (admin) "Cada idea\nmerece respuesta." else "Sigamos tu idea.", if (!admin) "Consulta el estado de tus solicitudes." else null)
         if (admin) ClearListControl("Limpiar solicitudes", visibleRequests.map { it.id }, requireNotNull(snapshot.profile).id, requests = true, vm = vm)
         Choices(listOf("ALL") + RequestStatus.entries.map { it.name }, selected, { if (it == "ALL") "Todas" else RequestStatus.valueOf(it).displayName() }) { selected = it }
-        if (requests.isEmpty()) StateContent(if (visibleRequests.isEmpty()) "Tu primera idea\nempieza aquí." else "Sin solicitudes\ncon este estado.", if (visibleRequests.isEmpty()) "No hay solicitudes en tu lista. Las nuevas solicitudes aparecerán aquí." else "Prueba con otro estado para seguir revisando.", R.drawable.la_clipboard_list, action = if (visibleRequests.isNotEmpty()) "Ver todas" else if (!admin) "Explorar catálogo" else null) { if (visibleRequests.isNotEmpty()) selected = "ALL" else open("catalog") }
+        if (requests.isEmpty() && state.readError != null) {
+            StateContent("No pudimos actualizar las solicitudes", "Reintenta para consultar los estados actuales.", R.drawable.la_clipboard_list, action = "Reintentar", onAction = vm::refresh)
+        } else if (requests.isEmpty()) {
+            StateContent(if (visibleRequests.isEmpty()) "Tu primera idea\nempieza aquí." else "Sin solicitudes\ncon este estado.", if (visibleRequests.isEmpty()) "No hay solicitudes en tu lista. Las nuevas solicitudes aparecerán aquí." else "Prueba con otro estado para seguir revisando.", R.drawable.la_clipboard_list, action = if (visibleRequests.isNotEmpty()) "Ver todas" else if (!admin) "Explorar catálogo" else null) { if (visibleRequests.isNotEmpty()) selected = "ALL" else open("catalog") }
+        }
         requests.forEach { r ->
             val piece = snapshot.products.firstOrNull { it.id == r.productId }
             Surface(Modifier.fillMaxWidth().clickable(enabled = !LocalBusy.current) { open("request/${r.id}") }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
@@ -508,9 +518,12 @@ internal fun ProfileScreen(
 
 @Composable
 internal fun NoticesScreen(notices: List<LocalNotice>, userId: Long, vm: LocalAppViewModel, openNotice: (Long) -> Unit, open: (String) -> Unit) {
+    val state by vm.uiState.collectAsState()
     Page {
         ClearListControl("Limpiar notificaciones", notices.map { it.id }, userId, requests = false, vm = vm, iconOnly = true)
-        if (notices.isEmpty()) StateContent("Aún no tienes\navisos.", "Aquí encontrarás las novedades del taller y respuestas a tus solicitudes.", R.drawable.la_bell, action = "Volver al inicio") { open("home") }
+        if (notices.isEmpty() && state.readError != null) {
+            StateContent("No pudimos actualizar los avisos", "Reintenta para consultar tus avisos.", R.drawable.la_bell, action = "Reintentar", onAction = vm::refresh)
+        } else if (notices.isEmpty()) StateContent("Aún no tienes\navisos.", "Aquí encontrarás las novedades del taller y respuestas a tus solicitudes.", R.drawable.la_bell, action = "Volver al inicio") { open("home") }
         else { Intro("Novedades del taller", "Buenas noticias\npara tu espacio.", "Respuestas y novedades de tu perfil."); notices.forEach { n -> DesignRow((if (n.read) "" else "● ") + n.title, n.body, "${formatRequestDate(n.date)} · ${if (n.read) "Leído" else "Sin leer"}", R.drawable.la_bell) { openNotice(n.id) } } }
     }
 }

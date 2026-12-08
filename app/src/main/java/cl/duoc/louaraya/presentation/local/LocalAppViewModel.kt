@@ -36,14 +36,19 @@ class LocalAppViewModel(val useCases: LocalUseCases) : ViewModel() {
     fun execute(message: String? = null, onSuccess: () -> Unit = {}, readOperation: Boolean = false, operation: suspend LocalUseCases.() -> Unit) {
         if (state.value.busy) return
         stopObserving()
-        state.value = state.value.copy(busy = true, error = null, message = null, fieldErrors = emptyMap(), readError = null)
+        state.value = state.value.copy(busy = true, error = null, message = null, fieldErrors = emptyMap())
         viewModelScope.launch {
             try {
                 useCases.operation()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                state.value = state.value.copy(busy = false, error = if (readOperation) null else error.message ?: "No fue posible completar la operación.", readError = if (readOperation) error.message ?: "No fue posible cargar los datos." else null, fieldErrors = (error as? FormValidationException)?.fields.orEmpty())
+                state.value = state.value.copy(
+                    busy = false,
+                    error = if (readOperation) null else error.message ?: "No fue posible completar la operación.",
+                    readError = if (readOperation) error.message ?: "No fue posible cargar los datos." else state.value.readError,
+                    fieldErrors = (error as? FormValidationException)?.fields.orEmpty()
+                )
                 if (state.value.initialized) observeSnapshots()
                 return@launch
             }

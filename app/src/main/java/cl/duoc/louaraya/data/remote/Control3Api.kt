@@ -46,6 +46,7 @@ internal interface IdentityApi {
     @POST("auth/logout") suspend fun logout(@Header("Authorization") authorization: String)
     @POST("auth/recovery-code") suspend fun recoveryCode(@Header("Authorization") authorization: String): RecoveryCodeResponse
     @POST("auth/reset-password") suspend fun resetPassword(@Body request: PasswordReset)
+    @GET("profiles/me") suspend fun profile(@Header("Authorization") authorization: String): UserProfile
     @PATCH("profiles/me") suspend fun updateProfile(@Header("Authorization") authorization: String, @Body changes: ProfileChanges): UserProfile
     @Streaming @GET("profiles/me/photo") suspend fun profilePhoto(@Header("Authorization") authorization: String): ResponseBody
 }
